@@ -28,6 +28,8 @@ A run writes one folder under `runs/<owner>--<repo>--<time>/`:
 
 `uv run investigate <repo> --replay <run-id>` runs the same stages again with the answers served from that log. The decisions fingerprint has to come out identical, and it does.
 
+A commit that has been mapped before keeps its answers: a second run for the same commit reuses them, so an approved map does not change under you. `--fresh` asks the model again on purpose.
+
 ## What it refuses to do
 
 - Run on a repo that is not in [allowlist.txt](allowlist.txt). Adding one is a commit, not a flag.
@@ -48,4 +50,4 @@ Scoreboard, from the first real run onward:
 | --- | --- | --- |
 | 0 | 0 | 0 |
 
-The ten decisions behind it, each with who made it and why, are on the project's Q&A page.
+The eleven decisions behind it, each with who made it and why, are on the project's Q&A page.
