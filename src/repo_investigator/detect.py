@@ -202,6 +202,18 @@ def detect_runtimes(root: Path) -> dict:
     return runtimes
 
 
+def detect_dart_package(root: Path) -> dict:
+    pubspec = root / "pubspec.yaml"
+    if not pubspec.is_file():
+        return {"package": None}
+    text = pubspec.read_text(encoding="utf-8", errors="replace")
+    match = re.search(r"^name:\s*([\w]+)", text, flags=re.MULTILINE)
+    return {
+        "package": match.group(1) if match else None,
+        "flutter": "flutter:" in text,
+    }
+
+
 def detect_test_command(root: Path, files: list[str]) -> dict:
     """The command that runs the suite, or a reason there is not one."""
     pyproject = root / "pyproject.toml"

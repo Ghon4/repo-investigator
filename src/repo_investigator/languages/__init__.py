@@ -146,9 +146,11 @@ def adapter_for(path: str, language: str | None = None) -> LanguageAdapter:
 def _bootstrap() -> None:
     if _ADAPTERS:
         return
+    from .dart_adapter import DartAdapter
     from .python_adapter import PythonAdapter
 
     register(PythonAdapter(), "Python")
+    register(DartAdapter(), "Dart")
 
 
 _bootstrap()
