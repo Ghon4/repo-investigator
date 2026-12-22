@@ -8,10 +8,11 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .answers import describe, find_previous_run, recorded_answers
 from .budget import Budget
 from .errors import InvestigatorError
 from .model import build_model
-from .model.base import ReplayLog
+from .model.base import AnswerCache, ReplayLog
 from .runlog import Run
 from .stages import Context, register_all, registry, run_stage
 
@@ -59,6 +60,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--budget-calls", type=int, default=40)
     run.add_argument("--budget-input-tokens", type=int, default=250_000)
     run.add_argument("--replay", default=None, metavar="RUN_ID", help="replay a recorded run")
+    run.add_argument("--fresh", action="store_true", help="ask the model again even if this commit has answers")
     run.add_argument("--json", action="store_true", help="print a summary as JSON")
 
     show = sub.add_parser("show", help="print what a finished run holds")
@@ -136,6 +138,14 @@ def _investigate(args) -> int:
         run.sync_budget(budget)
         if outcome.status != "done":
             break
+        if stage == "s0" and not args.fresh and replay_log is None:
+            previous = find_previous_run(
+                runs_root, repo, run.meta.get("pinned_sha") or "", exclude=run.id
+            )
+            if previous is not None:
+                model.cache = AnswerCache(recorded_answers(previous))
+            run.meta["answers"] = describe(previous)
+            run.save()
 
     if outcome is not None and outcome.status == "done":
         run.set_outcome("done", f"reached {stages[-1]}")
@@ -196,13 +206,21 @@ def _summary(run: Run, model, budget: Budget) -> dict:
         },
         "budget": budget.to_dict(),
         "model_calls": len(calls),
+        "model_calls_by_source": {
+            source: sum(1 for call in calls if call.get("source") == source)
+            for source in sorted({call.get("source", "live") for call in calls})
+        },
+        "answers": run.meta.get("answers"),
     }
 
 
 def _print_summary(summary: dict) -> None:
     print(f"run {summary['run']}  {summary['repo']} @ {str(summary['pinned_sha'])[:12]}")
-    print(f"model {summary['model']}   calls {summary['model_calls']}   "
+    print(f"model {summary['model']}   calls {summary['model_calls']} "
+          f"{summary.get('model_calls_by_source') or ''}   "
           f"tokens {summary['budget']['used_input_tokens']}")
+    if summary.get("answers"):
+        print(f"answers {summary['answers']}")
     for name, record in summary["stages"].items():
         print(f"  {name}  {record['status']:<8} {record.get('reason') or ''}")
         for key, value in (record.get("checks") or {}).items():

@@ -103,6 +103,28 @@ class ReplayLog:
         return len(self._entries) - self._index
 
 
+class AnswerCache:
+    """Answers recorded by an earlier run, matched by the hash of the request."""
+
+    def __init__(self, entries: list[dict]) -> None:
+        self._by_hash: dict[str, list[dict]] = {}
+        for entry in entries:
+            if not entry.get("ok", True):
+                continue
+            self._by_hash.setdefault(entry.get("request_hash", ""), []).append(entry)
+        self.used = 0
+
+    def take(self, digest: str) -> dict | None:
+        queue = self._by_hash.get(digest)
+        if not queue:
+            return None
+        self.used += 1
+        return queue.pop(0)
+
+    def size(self) -> int:
+        return sum(len(queue) for queue in self._by_hash.values())
+
+
 class Model:
     """Routes a call to the first provider that answers, and logs what happened."""
 
@@ -113,11 +135,13 @@ class Model:
         sink: Callable[[dict], None] | None = None,
         budget: Budget | None = None,
         replay: ReplayLog | None = None,
+        cache: AnswerCache | None = None,
     ) -> None:
         self.providers = providers or []
         self.sink = sink
         self.budget = budget or Budget()
         self.replay = replay
+        self.cache = cache
         self._seq = 0
 
     @property
@@ -150,6 +174,25 @@ class Model:
                 latency_ms=0,
             )
 
+        if self.cache is not None:
+            recorded = self.cache.take(digest)
+            if recorded is not None:
+                reply = Reply(
+                    text=recorded.get("response_text", ""),
+                    provider=recorded.get("provider") or "",
+                    model=recorded.get("model") or "",
+                    usage=Usage(
+                        prompt_tokens=int((recorded.get("usage") or {}).get("prompt_tokens", 0)),
+                        completion_tokens=int((recorded.get("usage") or {}).get("completion_tokens", 0)),
+                    ),
+                )
+                self._record(
+                    stage=stage, messages=messages, digest=digest, json_mode=json_mode,
+                    temperature=temperature, ok=True, reply=reply, latency_ms=0,
+                    error=None, source="recorded",
+                )
+                return reply
+
         if not self.providers:
             raise ModelError(
                 "no model provider is configured; set GEMINI_API_KEY (or GROQ_API_KEY)"
@@ -181,6 +224,7 @@ class Model:
                 reply=reply,
                 latency_ms=latency_ms,
                 error=None,
+                source="live",
             )
             return reply
 
@@ -194,6 +238,7 @@ class Model:
             reply=None,
             latency_ms=0,
             error="; ".join(errors),
+            source="live",
         )
         if errors and all("quota" in error for error in errors):
             raise QuotaError("; ".join(errors))
@@ -256,11 +301,13 @@ class Model:
         reply: Reply | None,
         latency_ms: int,
         error: str | None,
+        source: str = "live",
     ) -> None:
         self._seq += 1
         entry = {
             "seq": self._seq,
             "stage": stage,
+            "source": source,
             "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "provider": reply.provider if reply else None,
             "model": reply.model if reply else None,

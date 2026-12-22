@@ -123,7 +123,7 @@ Each part is built, tested, and reviewed on its own. No part starts before the o
 
 ## 4. Decisions locked before any code
 
-All ten were settled on 22 December, before any code. His own calls: the language (Python 3.12 with `uv`), that a pull request never says a tool wrote it, that the case files are public in the repo, and that the tool never comments on an issue. The rest were delegated to him and then to me, and are recorded with the reasoning on the project's Q&A page.
+Ten were settled on 22 December, before any code. His own calls: the language (Python 3.12 with `uv`), that a pull request never says a tool wrote it, that the case files are public in the repo, and that the tool never comments on an issue. The rest were delegated to him and then to me. D11 came the same day, out of the first milestone's verification. Each one is recorded with the reasoning on the project's Q&A page.
 
 **D1 Language and runtime.** Python 3.12, `uv`, one CLI: `uv run investigate owner/repo`. Python only, because he settled the language on 22 December; a second language is a new decision, not a stretch goal of this plan. No server, no database, state on disk in the run folder. Same stack as my other work, and it runs unchanged on a free GitHub Actions runner.
 
@@ -146,6 +146,8 @@ Because the allowlist is Dart, the language layer has to follow: Python is the t
 **D9 Cost limits and review.** Free tiers only. Per run: 40 model calls and 250k input tokens, then the run stops and says why. Per repo: one run a week. Per day: one pull request. A quota error stops the whole run instead of retrying into a wall. His review budget is ten minutes a week, every milestone gate checks that number, and the diff cap exists to serve it: forty lines across three files, one test, and a PR body that fits on a phone screen without scrolling twice.
 
 **D10 Reproducibility.** Every run pins a commit and records every model call. The same run log plus the same commit must reproduce the same decision. Temperature is fixed at 0 where the provider allows it.
+
+**D11 Answers are reused per commit.** A map is a decision a person reads and approves, so the same repository at the same commit keeps the answers it already has: a run takes its model answers from the earliest finished run for that commit, and calls the model live only when that commit has no answers yet. `--fresh` asks again on purpose. His call, 22 December, after two live runs of one commit produced different sentences at temperature 0: the static pass was identical both times, only the prose moved. The log-based replay from D10 stays the check that a recorded run reproduces its decisions.
 
 ## 5. What it will not do
 
@@ -202,9 +204,9 @@ No milestone starts before the previous milestone's proof exists. If M2 cannot r
 
 ## 9. Questions settled, and what is left
 
-None are open. All ten were settled on 22 December, before any code, and each one is recorded on the project's Q&A page with who decided it and why.
+None are open. Ten were settled on 22 December before any code, D11 the same day after the first milestone was verified, and each one is recorded on the project's Q&A page with who decided it and why.
 
-The ten, as settled:
+The eleven, as settled:
 
 1. The repo is `repo-investigator`.
 2. It is public from the first commit.
@@ -216,5 +218,6 @@ The ten, as settled:
 8. Ten minutes a week of review, which every milestone gate checks.
 9. Case files are public in the repo, one folder per run.
 10. It never comments on an issue; the PR is the only thing it publishes in someone else's repo.
+11. A commit that has been mapped keeps its answers; a new commit is asked live, and `--fresh` asks again on purpose.
 
 What is left is the build, in the order section 8 sets out.
