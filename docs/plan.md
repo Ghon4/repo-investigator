@@ -110,11 +110,11 @@ Each part is built, tested, and reviewed on its own. No part starts before the o
 | --- | --- | --- | --- |
 | P1 Run harness | A run folder, a stage runner, resumable stages, every model call logged with its prompt, response, tokens and cost | A run can be replayed from its log and produce the same decisions | nothing |
 | P2 Intake | Metadata, licence and CLA check, suite detection, pinned clone, baseline run | Ten repos of different shapes produce a correct `repo.json` | P1 |
-| P3 Static map | The Python parser, module graph, test-to-code map, behind a language interface | A 200-file repo maps in under a minute with every file assigned | P1 |
+| P3 Static map | Python parser first, then the Dart adapter the allowlist needs, module graph, test-to-code map, behind a language interface | A 200-file repo maps in under a minute with every file assigned | P1 |
 | P4 Model map | File summaries, module explanation, risk list, structured JSON output | The map names the right five modules on three repos I know well | P3 |
 | P5 Candidate finder | Issue triage, hypothesis pages, the defect bar as code | Ten candidates, at most three pass the bar, and I agree with the rejections | P4 |
 | P6 Reproducer | Disposable sandbox, script generation, run and capture, upstream check | Reproductions run offline in under 60 seconds and never touch my machine | P2 |
-| P7 Red/green runner | Test generation in the repo's style, framework detection, baseline comparison, junit parsing | A generated test fails for the right reason on a known defect, and the suite comparison catches an induced regression | P6 |
+| P7 Red/green runner | Test generation in the repo's style, framework detection (pytest, `dart test`, `flutter test --machine`), baseline comparison, machine-readable results | A generated test fails for the right reason on a known defect, and the suite comparison catches an induced regression | P6 |
 | P8 Fixer | Diff cap, attempt budget, patch application, reset on failure | Every patch is inside the cap and every failed patch leaves a clean tree | P7 |
 | P9 Packager | Branch, commit, style-matched message, PR body, duplicate check, fork fallback | A PR opens with correct authorship and a body I would have written | P8 |
 | P10 Case files | One page per run, public in the repo under `cases/` | A stranger can check a run's claim from the page alone | P1 |
@@ -123,7 +123,7 @@ Each part is built, tested, and reviewed on its own. No part starts before the o
 
 ## 4. Decisions locked before any code
 
-Seven of these were settled on 22 December, before any code: the name (`repo-investigator`), the repo is public from the first commit, Gemini free tier with Groq as the fallback, Python 3.12 with `uv`, that a pull request never says a tool wrote it, that the case files are public in the repo, and that the tool never comments on an issue. The language, the disclosure, the case files and the comment rule were his calls; the other three were delegated to me and I took them as written here.
+All ten were settled on 22 December, before any code. His own calls: the language (Python 3.12 with `uv`), that a pull request never says a tool wrote it, that the case files are public in the repo, and that the tool never comments on an issue. The rest were delegated to him and then to me, and are recorded with the reasoning on the project's Q&A page.
 
 **D1 Language and runtime.** Python 3.12, `uv`, one CLI: `uv run investigate owner/repo`. Python only, because he settled the language on 22 December; a second language is a new decision, not a stretch goal of this plan. No server, no database, state on disk in the run folder. Same stack as my other work, and it runs unchanged on a free GitHub Actions runner.
 
@@ -131,17 +131,19 @@ Seven of these were settled on 22 December, before any code: the name (`repo-inv
 
 **D3 The proof rule.** No candidate moves past S3 without a reproduction that fails on the pinned commit and still fails on the latest release, and no fix moves past S4 without a test that fails for the right reason. A defect I cannot reproduce is not a defect, whatever the model says.
 
-**D4 Targets.** v1 runs on my own repos first (document-chat-rag, searchlight, flutter-field-notes) and then a fixed allowlist of permissive OSS Python repos that have tests and a CONTRIBUTING file. Nothing outside the allowlist runs unattended, ever. Adding a repo is a commit to a list file, which means it is visible in the repo's history.
+**D4 Targets.** v1 runs on my own repos first (document-chat-rag, searchlight, flutter-field-notes), then on an allowlist of three: DenisovAV/flutter_edge_ai, VeryGoodOpenSource/very_good_cli and pleiondev/flutter3d. Those are the repos where his fixes have already landed, so a pull request there is read by someone who has seen his work before. The list is a file in the repo, changed only by a commit he reads, and the tool refuses a repo that is not on it rather than asking to be added. Nothing outside the allowlist ever runs unattended.
+
+Because the allowlist is Dart, the language layer has to follow: Python is the tool's own language, and a Dart adapter (the analyzer's JSON output, `dart test` and `flutter test`) is the first adapter built after it. Without that adapter the allowlist cannot be mapped or tested, so it belongs in M2, not later.
 
 **D5 Execution safety.** Repo code never runs on my machine outside a disposable container. Docker is not installed on the laptop, so v1 executes on a GitHub Actions runner: the job container has no network during the test run and no secrets. Local runs do intake and mapping only, which never executes repo code. The read token is read-only. The write token is scoped to a single repo and is only loaded at S7.
 
 **D6 Identity.** Commits and PR text are mine: my name, my email, no trailers, no co-author lines, no bot account, no "generated by" anywhere, and no mention of a tool in the PR text at all. His decision, 22 December. If a maintainer asks directly he answers honestly in his own words; the PR does not volunteer it. Every PR body is checked against a banned-phrase list before it goes out, and against the repo's own last twenty merged PR descriptions for tone.
 
-**D7 Approval.** The tool may open PRs on my own repos without asking. On repos I do not own it prepares everything and stops, and I press the button, until it has three correct PRs in a row. After that it may open them itself on the allowlist only. It never comments on an issue, replies to a maintainer, or signs a CLA without me, and a question left on one of its PRs waits for me rather than being answered by the tool.
+**D7 Approval.** It never merges anything, by any route. On my own repos it may open PRs without asking. On a repo it does not own, every PR waits for me until its first three runs in that repo were each reviewed by me before the PR went out; only after that gate may it open one unattended, and only on the allowlist. A run that would go over the diff cap stops and reports instead of opening anything. It never comments on an issue, replies to a maintainer, or signs a CLA without me, and a question left on one of its PRs waits for me rather than being answered by the tool.
 
 **D8 Where it runs.** Locally on demand, plus one scheduled GitHub Action a day over the allowlist with a hard daily budget. No always-on server, no paid infrastructure, nothing that bills while I sleep.
 
-**D9 Cost limits.** Free tiers only. Per run: 40 model calls and 250k input tokens, then the run stops and says why. Per repo: one run a week. Per day: one pull request. A quota error stops the whole run instead of retrying into a wall.
+**D9 Cost limits and review.** Free tiers only. Per run: 40 model calls and 250k input tokens, then the run stops and says why. Per repo: one run a week. Per day: one pull request. A quota error stops the whole run instead of retrying into a wall. His review budget is ten minutes a week, every milestone gate checks that number, and the diff cap exists to serve it: forty lines across three files, one test, and a PR body that fits on a phone screen without scrolling twice.
 
 **D10 Reproducibility.** Every run pins a commit and records every model call. The same run log plus the same commit must reproduce the same decision. Temperature is fixed at 0 where the provider allows it.
 
@@ -151,7 +153,7 @@ Seven of these were settled on 22 December, before any code: the name (`repo-inv
 - No refactors, no reformatting, no dependency upgrades, no type-annotation sweeps, no docs-only PRs.
 - No "improvements" nobody reported. If it cannot point at a wrong behaviour, it does not open anything.
 - No multi-repo parallel runs, no queue, no dashboard of its own, no scheduler beyond one daily action.
-- No auto-merge, no force-push, no branch protection bypass, no direct commit to main anywhere.
+- No merging, ever, by any route: no auto-merge, no force-push, no branch protection bypass, no direct commit to main anywhere. A pull request is where it stops.
 - No work in repos with a licence that forbids it, or where a CLA would need my signature.
 - No comments, replies, or review responses on my behalf. The pull request is the only thing it publishes in someone else's repo: nothing before it, nothing after it, and nothing when it is questioned. If a maintainer asks something, it waits for me.
 - No fixing its own bugs until it has merged something upstream. After that, its own repo is fair game.
@@ -194,16 +196,25 @@ Everything in this section is mine, not something that came from the request. Ta
 | M1 | P1, P2, P3, P4 | A map of three of my repos that I read and agree with |
 | M2 | P5, P6, P7, P8, P10 | Three defects I already know about are rediscovered, proven, fixed, and merged in my own repos |
 | M3 | P9, P11, P12 | Two upstream PRs, opened by me pressing the button, and the eval bench reports a rediscovery rate |
-| M4 | Unattended mode on the allowlist | One upstream PR opened and merged with nobody touching it |
+| M4 | Unattended mode on the allowlist | One upstream PR opened with nobody touching it, after three reviewed runs in that repo, and merged by its maintainer |
 
 No milestone starts before the previous milestone's proof exists. If M2 cannot rediscover three defects I fixed by hand, the plan stops there and I say so instead of moving on.
 
-## 9. Open questions
+## 9. Questions settled, and what is left
 
-Three questions are still open. They live on the project's Q&A page, numbered as there, each with the answer I would pick and why it matters.
+None are open. All ten were settled on 22 December, before any code, and each one is recorded on the project's Q&A page with who decided it and why.
 
-5. Whether it may open pull requests on repos I do not own unattended, and after how many correct ones.
-6. Which OSS repos go on the allowlist.
-8. How much review time a week he will give it, which sets the cadence.
+The ten, as settled:
 
-Settled on 22 December, and no longer open: the name (`repo-investigator`), a public repo from the first commit, Gemini free tier with Groq as the fallback, Python 3.12 with `uv`, that a pull request never says a tool wrote it, that the case files are public in the repo one folder per run, and that the tool never comments on an issue.
+1. The repo is `repo-investigator`.
+2. It is public from the first commit.
+3. Gemini free tier is the main model, Groq the fallback, no paid API anywhere.
+4. Python 3.12 with `uv`, and only Python.
+5. It never merges; it opens a PR unattended only on the allowlist, and only after three of its runs in that repo were reviewed first.
+6. The allowlist is DenisovAV/flutter_edge_ai, VeryGoodOpenSource/very_good_cli and pleiondev/flutter3d, in a file changed only by a commit he reads.
+7. A PR never says a tool wrote it.
+8. Ten minutes a week of review, which every milestone gate checks.
+9. Case files are public in the repo, one folder per run.
+10. It never comments on an issue; the PR is the only thing it publishes in someone else's repo.
+
+What is left is the build, in the order section 8 sets out.

@@ -12,4 +12,4 @@ Scoreboard, from the first real run onward:
 | --- | --- | --- |
 | 0 | 0 | 0 |
 
-Open questions and their answers live on the project's Q&A page, not in issues.
+The ten decisions behind it, each with who made it and why, are on the project's Q&A page.
