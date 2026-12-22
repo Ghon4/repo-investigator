@@ -28,12 +28,12 @@ def run(ctx: Context) -> StageOutcome:
         raise StopRun("s0", f"GitHub API did not answer for {ctx.repo}: {exc}")
 
     if info.get("archived"):
-        raise StopRun("s0", "repository is archived")
+        _early_stop(ctx, info, "repository is archived")
     size_mb = round((info.get("size") or 0) / 1024, 1)
     if size_mb > MAX_REPO_MB:
-        raise StopRun("s0", f"repository is {size_mb} MB, over the {MAX_REPO_MB} MB cap")
+        _early_stop(ctx, info, f"repository is {size_mb} MB, over the {MAX_REPO_MB} MB cap")
     if (info.get("size") or 0) == 0 and not info.get("default_branch"):
-        raise StopRun("s0", "repository looks empty")
+        _early_stop(ctx, info, "repository looks empty")
 
     branch = info.get("default_branch") or "main"
     url = info.get("clone_url") or f"https://github.com/{ctx.repo}.git"
@@ -144,6 +144,27 @@ def run(ctx: Context) -> StageOutcome:
         "languages": list(languages)[:3],
     }
     return StageOutcome(status="done", outputs=[output], checks=checks)
+
+
+def _early_stop(ctx: Context, info: dict, reason: str) -> None:
+    """A run that stops before the clone still leaves what it learned on disk."""
+    ctx.write_stage_json(
+        "s0",
+        "repo",
+        {
+            "repo": ctx.repo,
+            "html_url": info.get("html_url"),
+            "description": info.get("description"),
+            "default_branch": info.get("default_branch"),
+            "pinned_sha": None,
+            "archived": bool(info.get("archived")),
+            "fork": bool(info.get("fork")),
+            "stars": info.get("stargazers_count"),
+            "size_mb": round((info.get("size") or 0) / 1024, 1),
+            "stopped": {"stage": "s0", "reason": reason},
+        },
+    )
+    raise StopRun("s0", reason)
 
 
 def _baseline(ctx: Context, clone_dir: Path, test_command: dict) -> dict:
