@@ -1,0 +1,16 @@
+# Repositories this tool may run on. Changing this file is the only way to add
+# one, and the change is a commit that has to be read.
+#
+# [own] repos: a pull request may be opened without asking.
+[own]
+Ghon4/document-chat-rag
+Ghon4/rag-refusal-gate
+Ghon4/voice-notes
+Ghon4/flutter-field-notes
+
+# [upstream] repos: a pull request needs three reviewed runs in that repo
+# first, and then only unattended on this list.
+[upstream]
+DenisovAV/flutter_edge_ai
+VeryGoodOpenSource/very_good_cli
+pleiondev/flutter3d
