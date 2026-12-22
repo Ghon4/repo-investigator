@@ -27,7 +27,7 @@ Eight stages, in the order they run. Every stage writes its result to a run fold
 ### S1 Map
 
 **In:** the pinned clone.
-**Does:** two passes. A static pass builds the file tree, the module graph, an index of classes and functions, the entry points, and a test-to-code map, using the language's own parser (`ast` for Python, `dart analyze --format=json` for Dart, the TypeScript compiler API for TS/JS). A reading pass sends the highest-centrality files to the model and asks for a plain-English map: what the repo does, its five main modules, where the risk sits, and which files a change is most likely to break.
+**Does:** two passes. A static pass builds the file tree, the module graph, an index of classes and functions, the entry points, and a test-to-code map, using Python's own `ast` module. The parser sits behind a small language interface so a second language can be added later, but only Python ships in this plan. A reading pass sends the highest-centrality files to the model and asks for a plain-English map: what the repo does, its five main modules, where the risk sits, and which files a change is most likely to break.
 **Out:** `map.json` (machine) and `map.md` (a page I can read in two minutes).
 **Done when:** every file is assigned to a module, every import either resolves inside the repo or is marked external, and the map names the exact command that runs the tests.
 **If it fails:** a file that will not parse is flagged and the import scan falls back to regex for that file, with lower confidence recorded. If the suite cannot be run at S1, the run stops here.
@@ -110,7 +110,7 @@ Each part is built, tested, and reviewed on its own. No part starts before the o
 | --- | --- | --- | --- |
 | P1 Run harness | A run folder, a stage runner, resumable stages, every model call logged with its prompt, response, tokens and cost | A run can be replayed from its log and produce the same decisions | nothing |
 | P2 Intake | Metadata, licence and CLA check, suite detection, pinned clone, baseline run | Ten repos of different shapes produce a correct `repo.json` | P1 |
-| P3 Static map | Parsers for Python, Dart, TS/JS, module graph, test-to-code map | A 200-file repo maps in under a minute with every file assigned | P1 |
+| P3 Static map | The Python parser, module graph, test-to-code map, behind a language interface | A 200-file repo maps in under a minute with every file assigned | P1 |
 | P4 Model map | File summaries, module explanation, risk list, structured JSON output | The map names the right five modules on three repos I know well | P3 |
 | P5 Candidate finder | Issue triage, hypothesis pages, the defect bar as code | Ten candidates, at most three pass the bar, and I agree with the rejections | P4 |
 | P6 Reproducer | Disposable sandbox, script generation, run and capture, upstream check | Reproductions run offline in under 60 seconds and never touch my machine | P2 |
@@ -123,7 +123,9 @@ Each part is built, tested, and reviewed on its own. No part starts before the o
 
 ## 4. Decisions locked before any code
 
-**D1 Language and runtime.** Python 3.12, `uv`, one CLI: `uv run investigate owner/repo`. No server, no database, state on disk in the run folder. Same stack as my other work, and it runs unchanged on a free GitHub Actions runner.
+Four of these were settled on 22 December, before any code: the name (`repo-investigator`), the repo is public from the first commit, Gemini free tier with Groq as the fallback, and Python 3.12 with `uv`. The language was his call and it is final. The other three were delegated to me and I took them as written here.
+
+**D1 Language and runtime.** Python 3.12, `uv`, one CLI: `uv run investigate owner/repo`. Python only, because he settled the language on 22 December; a second language is a new decision, not a stretch goal of this plan. No server, no database, state on disk in the run folder. Same stack as my other work, and it runs unchanged on a free GitHub Actions runner.
 
 **D2 Models.** Gemini free tier through the OpenAI-compatible endpoint as the main model, with structured JSON output for every stage that needs a decision. Groq free tier as the fallback when the Gemini quota is exhausted. No paid API anywhere: there is no card on the account, so the tool has to work inside free quotas or not at all. The model and version used are recorded per stage in the case file.
 
@@ -198,15 +200,13 @@ No milestone starts before the previous milestone's proof exists. If M2 cannot r
 
 ## 9. Open questions
 
-These are on the project's Q&A page, with my recommended answer for each and why it matters. They are not decided here.
+Six questions are still open. They live on the project's Q&A page, numbered as there, each with the answer I would pick and why it matters.
 
-1. The repo name. I propose `repo-investigator`.
-2. Public repo or private until it has a merged PR.
-3. Whether it may open PRs on repos I do not own unattended, and after how many correct ones.
-4. Which OSS repos go on the allowlist.
-5. Gemini as the main model, with Groq as the fallback.
-6. Language order: Python only for v1, or Python and Dart together.
-7. Where the case files live: public in this repo, or on the dashboard only.
-8. Whether the PR ever says a tool wrote it, given the no-AI-traces rule.
-9. How much review time a week I am willing to give it, which sets the cadence.
-10. Whether it comments on an issue before opening a PR where the repo's contributing guide asks for that.
+5. Whether it may open pull requests on repos I do not own unattended, and after how many correct ones.
+6. Which OSS repos go on the allowlist.
+7. Whether a pull request ever says a tool wrote it. The one question that is his alone.
+8. How much review time a week he will give it, which sets the cadence.
+9. Where the case files live: public in this repo, or on the dashboard only.
+10. Whether it comments on an issue before opening a pull request where the contributing guide asks for that.
+
+Settled on 22 December, and no longer open: the name (`repo-investigator`), a public repo from the first commit, Gemini free tier with Groq as the fallback, and Python 3.12 with `uv`, which was his decision and is final.
