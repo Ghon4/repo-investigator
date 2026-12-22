@@ -15,3 +15,32 @@ jobs:
           python-version: "3.12"
       - run: uv sync --all-groups
       - run: uv run pytest
+
+  dart-suite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - uses: dart-lang/setup-dart@v1
+      - run: uv sync --all-groups
+      - name: arabic_guard, dart test in the job container
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          uv run investigate Ghon4/arabic_guard --runs runs --intake-only --run-baseline --json \
+            | tee /tmp/arabic_guard.json
+      - name: read the dart counts
+        run: python -c "import json;d=json.load(open('/tmp/arabic_guard.json'));c=d['stages']['s0']['checks'];print(c['baseline'],c['baseline_command'],c['baseline_counts']);assert c['baseline']=='ran'"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: on-device-summary, flutter test in the job container
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          uv run investigate Ghon4/on-device-summary --runs runs --intake-only --run-baseline --json \
+            | tee /tmp/on_device_summary.json
+      - name: read the flutter counts
+        run: python -c "import json;d=json.load(open('/tmp/on_device_summary.json'));c=d['stages']['s0']['checks'];print(c['baseline'],c['baseline_command'],c['baseline_counts'])"

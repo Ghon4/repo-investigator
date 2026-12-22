@@ -64,10 +64,10 @@ def test_data_files_are_counted_and_not_mapped(sample_repo: Path, sample_files):
 
 
 def test_a_language_without_an_adapter_is_named(sample_repo: Path, sample_files):
-    (sample_repo / "lib").mkdir()
-    (sample_repo / "lib" / "main.dart").write_text("void main() {}\n", encoding="utf-8")
-    static = build_static(sample_repo, [*sample_files, "lib/main.dart"], repo_json())
-    assert static["files"]["unsupported"] == {"Dart": 1}
+    (sample_repo / "cmd").mkdir()
+    (sample_repo / "cmd" / "main.go").write_text("package main\n", encoding="utf-8")
+    static = build_static(sample_repo, [*sample_files, "cmd/main.go"], repo_json())
+    assert static["files"]["unsupported"] == {"Go": 1}
     assert static["files"]["parsed"] == 5
 
 
@@ -94,3 +94,56 @@ def test_the_page_carries_the_checks(sample_repo: Path, sample_files):
     assert "Every code file assigned to a module: yes" in page
     assert "uv run pytest" in page
     assert "## Where the risk sits" in page
+
+
+def dart_repo(tmp_path: Path) -> tuple[Path, list[str], dict]:
+    root = tmp_path / "dartpkg"
+    (root / "lib" / "src").mkdir(parents=True)
+    (root / "test").mkdir()
+    (root / "pubspec.yaml").write_text(
+        "name: sample\ndependencies:\n  flutter:\n    sdk: flutter\n", encoding="utf-8"
+    )
+    (root / "lib" / "sample.dart").write_text(
+        "export 'src/core.dart';\n", encoding="utf-8"
+    )
+    (root / "lib" / "src" / "core.dart").write_text(
+        "import 'util.dart';\nimport 'package:flutter/widgets.dart';\n\n"
+        "class Core {\n  int value() => 1;\n}\n",
+        encoding="utf-8",
+    )
+    (root / "lib" / "src" / "util.dart").write_text("int twice(int v) => v * 2;\n", encoding="utf-8")
+    (root / "test" / "core_test.dart").write_text(
+        "import 'package:sample/src/core.dart';\n", encoding="utf-8"
+    )
+    files = [
+        "pubspec.yaml",
+        "lib/sample.dart",
+        "lib/src/core.dart",
+        "lib/src/util.dart",
+        "test/core_test.dart",
+    ]
+    data = {
+        "repo": "Ghon4/sample",
+        "pinned_sha": "0" * 40,
+        "pinned_short": "000000000000",
+        "test_command": {"cmd": "flutter test", "confidence": "high", "source": "pubspec.yaml"},
+        "languages": {"Dart": {"files": 4, "bytes": 400, "pct": 100.0}},
+        "dart": {"package": "sample", "flutter": True},
+    }
+    return root, files, data
+
+
+def test_a_dart_package_maps_through_its_own_package_name(tmp_path: Path):
+    root, files, data = dart_repo(tmp_path)
+    static = build_static(root, files, data)
+    assert static["files"]["parsed"] == 4
+    assert static["files"]["unsupported"] == {}
+    assert static["validation"]["imports_unresolved"] == 0
+    assert static["validation"]["imports_internal"] == 3
+    assert static["validation"]["imports_external"] == 1
+    edges = {tuple(edge) for edge in static["edges"]}
+    assert ("sample", "src.core") in edges
+    assert ("src.core", "src.util") in edges
+    assert static["test_map"]["test/core_test.dart"] == ["src.core"]
+    names = {module["name"] for module in static["modules"]}
+    assert {"src.core", "src.util", "sample"} <= names

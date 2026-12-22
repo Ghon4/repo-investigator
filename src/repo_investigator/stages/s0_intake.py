@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from .. import detect, gitrepo
+from .. import detect, gitrepo, testrunners
 from ..errors import StopRun
 from ..github import GitHubClient, GitHubError
 from . import Context, StageOutcome
@@ -78,6 +78,7 @@ def run(ctx: Context) -> StageOutcome:
     cla = detect.detect_cla(contributing["text"], clone_dir)
     ci = detect.detect_ci(clone_dir)
     runtimes = detect.detect_runtimes(clone_dir)
+    dart_package = detect.detect_dart_package(clone_dir)
     test_command = detect.detect_test_command(clone_dir, files)
     languages = detect.language_mix(clone_dir, files)
     labels = detect.detect_issue_labels(client.labels(ctx.owner, ctx.name))
@@ -112,6 +113,7 @@ def run(ctx: Context) -> StageOutcome:
         "code_of_conduct": contributing["code_of_conduct"],
         "ci": ci,
         "runtimes": runtimes,
+        "dart": dart_package,
         "test_command": test_command,
         "languages": languages,
         "issue_labels": labels,
@@ -140,6 +142,8 @@ def run(ctx: Context) -> StageOutcome:
         "test_command": test_command["cmd"],
         "test_command_confidence": test_command["confidence"],
         "baseline": baseline["status"],
+        "baseline_command": baseline.get("command_run"),
+        "baseline_counts": baseline.get("counts"),
         "files": stats["files"],
         "languages": list(languages)[:3],
     }
@@ -178,8 +182,9 @@ def _baseline(ctx: Context, clone_dir: Path, test_command: dict) -> dict:
         }
     if not test_command["cmd"]:
         return {"status": "unavailable", "reason": "no test command"}
+    command, machine = testrunners.with_machine_output(test_command["cmd"])
     started = subprocess.run(
-        test_command["cmd"],
+        command,
         cwd=str(clone_dir),
         shell=True,
         capture_output=True,
@@ -188,10 +193,17 @@ def _baseline(ctx: Context, clone_dir: Path, test_command: dict) -> dict:
     )
     text = (started.stdout or "") + (started.stderr or "")
     ctx.write_stage_text("s0", "baseline.txt", text)
+    runner = testrunners.runner_for(test_command["cmd"])
+    parsed = testrunners.parse_events(text) if machine else testrunners.parse_pytest_summary(text)
     return {
         "status": "ran",
+        "command_run": command,
+        "runner": runner,
+        "machine_readable": machine,
         "exit_code": started.returncode,
-        "counts": _counts(text),
+        "counts": parsed["counts"],
+        "failed_tests": parsed["failed"],
+        "suites": parsed["suites"][:20],
         "output": "stages/s0/baseline.txt",
     }
 

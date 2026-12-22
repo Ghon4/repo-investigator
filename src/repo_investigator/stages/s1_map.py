@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from .. import detect, gitrepo
 from ..errors import StopRun
 from ..languages import adapter_for
+from ..languages.dart_adapter import analyzer_report
 from ..model.base import Message
 from . import Context, StageOutcome
 
@@ -155,16 +156,20 @@ def build_static(root: Path, files: list[str], repo_json: dict) -> dict:
             parse_failures.append({"path": rel, "error": parsed.error})
         parsed_files.append(parsed)
 
-    known_modules = {parsed.module for parsed in parsed_files}
+    read_files = [parsed for parsed in parsed_files if parsed.confidence != "none"]
+    known_modules = {parsed.module for parsed in read_files}
+    dart_package = (repo_json.get("dart") or {}).get("package")
     internal_prefixes = {module.split(".")[0] for module in known_modules}
     importers: dict[str, set[str]] = defaultdict(set)
     internal_edges: dict[str, set[str]] = defaultdict(set)
     counts = {"internal": 0, "external": 0, "stdlib": 0, "unresolved": 0}
 
-    for parsed in parsed_files:
+    for parsed in read_files:
         package = _package_of(parsed)
         for ref in parsed.imports:
-            resolved = _resolve(ref, package, known_modules, internal_prefixes)
+            resolved = _resolve(
+                ref, package, known_modules, internal_prefixes, dart_package
+            )
             ref.kind = resolved[0]
             ref.module = resolved[1]
             counts[ref.kind] = counts.get(ref.kind, 0) + 1
@@ -174,7 +179,7 @@ def build_static(root: Path, files: list[str], repo_json: dict) -> dict:
 
     modules = []
     groups: dict[str, dict] = defaultdict(lambda: {"files": 0, "lines": 0, "symbols": 0, "tests": 0})
-    for parsed in parsed_files:
+    for parsed in read_files:
         entry = modules_by_name(modules, parsed.module)
         entry["files"] += 1
         entry["lines"] += parsed.lines
@@ -214,10 +219,10 @@ def build_static(root: Path, files: list[str], repo_json: dict) -> dict:
             }
         )
 
-    entry_points = _entry_points(root, parsed_files)
+    entry_points = _entry_points(root, read_files)
     test_map = {}
     tests_to_code: dict[str, list[str]] = defaultdict(list)
-    for parsed in parsed_files:
+    for parsed in read_files:
         if not parsed.is_test:
             continue
         targets = sorted(
@@ -242,6 +247,7 @@ def build_static(root: Path, files: list[str], repo_json: dict) -> dict:
         "test_command": (repo_json.get("test_command") or {}).get("cmd"),
     }
 
+    analyzer = _dart_analyzer(root, read_files)
     ranked = sorted(
         (entry for entry in modules if not entry["is_test"]),
         key=lambda entry: (-entry["importers"], -entry["symbols"]),
@@ -261,8 +267,29 @@ def build_static(root: Path, files: list[str], repo_json: dict) -> dict:
         "test_map": test_map,
         "tests_to_code": {key: sorted(set(value)) for key, value in tests_to_code.items()},
         "parse_failures": parse_failures,
+        "dart_analyzer": analyzer,
         "validation": validation,
     }
+
+
+def _dart_analyzer(root: Path, read_files) -> dict:
+    """The analyzer's own JSON, when the package's dependencies are resolved."""
+    if not any(parsed.language == "Dart" for parsed in read_files):
+        return {"status": "not_dart"}
+    if not (root / ".dart_tool" / "package_config.json").exists():
+        return {
+            "status": "skipped",
+            "reason": "dependencies are not resolved here, so the analyzer would report every import as missing",
+        }
+    return analyzer_report(root)
+
+
+def _settle_internal(module: str | None, known: set[str]) -> tuple[str, str | None]:
+    if not module:
+        return "unresolved", None
+    if module in known or any(name.startswith(module + ".") for name in known):
+        return "internal", module
+    return "unresolved", module
 
 
 def _package_of(parsed) -> str:
@@ -281,10 +308,21 @@ def modules_by_name(modules: list[dict], name: str) -> dict:
     return entry
 
 
-def _resolve(ref, package: str, known: set[str], prefixes: set[str]) -> tuple[str, str | None]:
+def _resolve(ref, package: str, known: set[str], prefixes: set[str], dart_package: str | None = None) -> tuple[str, str | None]:
     raw = (ref.raw or "").strip()
     if not raw:
         return "unresolved", None
+    if ref.kind == "stdlib":
+        return "stdlib", ref.module
+    if ref.kind == "package":
+        owner = (ref.names or [""])[0]
+        if dart_package and owner == dart_package:
+            return _settle_internal(ref.module, known)
+        return "external", ref.module
+    if ref.kind == "internal" and ref.module:
+        return _settle_internal(ref.module, known)
+    if ref.kind == "external":
+        return "external", ref.module
     if raw.startswith("."):
         depth = len(raw) - len(raw.lstrip("."))
         rest = raw.lstrip(".")

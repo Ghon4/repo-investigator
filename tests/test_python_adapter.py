@@ -43,8 +43,8 @@ def test_test_files_are_recognised():
     assert adapter.is_test("src/pkg/core.py") is False
 
 
-def test_other_languages_are_assigned_but_not_claimed():
-    adapter = adapter_for("lib/main.dart")
-    parsed = adapter.parse("lib/main.dart", "void main() {}")
+def test_a_language_without_an_adapter_is_assigned_but_not_claimed():
+    adapter = adapter_for("cmd/server/main.go")
+    parsed = adapter.parse("cmd/server/main.go", "package main\n")
     assert parsed.confidence == "none"
-    assert parsed.module == "main"
+    assert parsed.module == "cmd.server.main"

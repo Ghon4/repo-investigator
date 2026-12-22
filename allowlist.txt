@@ -7,6 +7,8 @@ Ghon4/document-chat-rag
 Ghon4/rag-refusal-gate
 Ghon4/voice-notes
 Ghon4/flutter-field-notes
+Ghon4/arabic_guard
+Ghon4/on-device-summary
 
 # [upstream] repos: a pull request needs three reviewed runs in that repo
 # first, and then only unattended on this list.

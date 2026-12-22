@@ -98,6 +98,15 @@ def render_map(map_json: dict, repo_json: dict) -> str:
         f"{validation.get('imports_unresolved')} unresolved"
     )
     out.append(f"- Files that would not parse: {validation.get('parse_failures')}")
+    analyzer = static.get("dart_analyzer") or {}
+    if analyzer.get("status") == "ran":
+        out.append(
+            f"- Dart analyzer: {analyzer.get('diagnostics')} diagnostic(s) in "
+            f"{analyzer.get('files_with_diagnostics')} file(s) "
+            f"{analyzer.get('by_severity') or ''}"
+        )
+    elif analyzer.get("status") == "skipped":
+        out.append(f"- Dart analyzer: not run, {analyzer.get('reason')}")
     if model:
         usage = model.get("usage") or {}
         out.append(
