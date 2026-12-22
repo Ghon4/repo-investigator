@@ -101,3 +101,9 @@ def run_stage(name: str, context: Context, *, force: bool = False) -> StageOutco
     if outcome.status != "done":
         run.set_outcome(outcome.status, f"{name}: {outcome.reason}")
     return outcome
+
+
+def register_all() -> None:
+    from . import s0_intake
+
+    registry.add("s0", "Intake", s0_intake.run)
