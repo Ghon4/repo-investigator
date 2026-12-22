@@ -1,0 +1,26 @@
+[project]
+name = "repo-investigator"
+version = "0.1.0"
+description = "Reads a repository, works out how it is put together, proves one defect and opens the pull request."
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+investigate = "repo_investigator.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/repo_investigator"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "network: reaches the GitHub API or clones a real repository",
+]
