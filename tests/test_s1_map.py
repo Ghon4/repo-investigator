@@ -147,3 +147,18 @@ def test_a_dart_package_maps_through_its_own_package_name(tmp_path: Path):
     assert static["test_map"]["test/core_test.dart"] == ["src.core"]
     names = {module["name"] for module in static["modules"]}
     assert {"src.core", "src.util", "sample"} <= names
+
+
+def test_dart_entry_points_are_found(tmp_path: Path):
+    root, files, data = dart_repo(tmp_path)
+    (root / "bin").mkdir()
+    (root / "bin" / "tool.dart").write_text(
+        "import 'package:sample/src/core.dart';\n\nvoid main(List<String> args) {\n  Core();\n}\n",
+        encoding="utf-8",
+    )
+    static = build_static(root, [*files, "bin/tool.dart"], data)
+    kinds = {(point["kind"], point.get("path")) for point in static["entry_points"]}
+    assert ("dart executable", "bin/tool.dart") in kinds
+    assert ("dart main", "bin/tool.dart") in kinds
+    assert "src.core" in static["reachable_modules"]
+    assert "bin.tool" in static["reachable_modules"]

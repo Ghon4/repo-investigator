@@ -12,7 +12,7 @@ from pathlib import Path, PurePosixPath
 
 from .. import detect, gitrepo
 from ..errors import StopRun
-from ..languages import adapter_for
+from ..languages import adapter_for, module_name_from_path
 from ..languages.dart_adapter import analyzer_report
 from ..model.base import Message
 from . import Context, StageOutcome
@@ -220,6 +220,26 @@ def build_static(root: Path, files: list[str], repo_json: dict) -> dict:
         )
 
     entry_points = _entry_points(root, read_files)
+    symbols_index: list[dict] = []
+    for parsed in read_files:
+        for symbol in parsed.symbols:
+            if len(symbols_index) >= 4000:
+                break
+            symbols_index.append(
+                {
+                    "name": symbol.name,
+                    "qualname": symbol.qualname,
+                    "kind": symbol.kind,
+                    "module": parsed.module,
+                    "path": parsed.path,
+                    "line": symbol.line,
+                }
+            )
+    docstrings = [
+        {"path": parsed.path, "text": text}
+        for parsed in read_files
+        for text in parsed.docstrings
+    ][:80]
     test_map = {}
     tests_to_code: dict[str, list[str]] = defaultdict(list)
     for parsed in read_files:
@@ -247,6 +267,7 @@ def build_static(root: Path, files: list[str], repo_json: dict) -> dict:
         "test_command": (repo_json.get("test_command") or {}).get("cmd"),
     }
 
+    reachable = _reachable_modules(entry_points, internal_edges)
     analyzer = _dart_analyzer(root, read_files)
     ranked = sorted(
         (entry for entry in modules if not entry["is_test"]),
@@ -264,12 +285,39 @@ def build_static(root: Path, files: list[str], repo_json: dict) -> dict:
         "module_groups": module_groups,
         "edges": [[source, target] for source, targets in internal_edges.items() for target in sorted(targets)][:400],
         "entry_points": entry_points,
+        "symbols": symbols_index,
+        "docstrings": docstrings,
+        "reachable_modules": sorted(reachable),
         "test_map": test_map,
         "tests_to_code": {key: sorted(set(value)) for key, value in tests_to_code.items()},
         "parse_failures": parse_failures,
         "dart_analyzer": analyzer,
         "validation": validation,
     }
+
+
+def _reachable_modules(entry_points: list[dict], edges: dict[str, set[str]]) -> set[str]:
+    """Everything an entry point can reach by importing."""
+    starts: set[str] = set()
+    for point in entry_points:
+        if point.get("module"):
+            starts.add(point["module"])
+        path = point.get("path")
+        if path:
+            starts.add(module_name_from_path(path))
+        detail = point.get("detail") or ""
+        match = re.search(r"=\s*([\w.]+):", detail)
+        if match:
+            starts.add(match.group(1))
+    seen = set(starts)
+    queue = list(starts)
+    while queue:
+        current = queue.pop()
+        for target in edges.get(current, ()):  # type: ignore[arg-type]
+            if target not in seen:
+                seen.add(target)
+                queue.append(target)
+    return {name for name in seen if name}
 
 
 def _dart_analyzer(root: Path, read_files) -> dict:
@@ -361,6 +409,11 @@ def _entry_points(root: Path, parsed_files) -> list[dict]:
             )
         if parsed.path.endswith("__main__.py"):
             found.append({"kind": "package entry", "path": parsed.path, "module": parsed.module})
+        if parsed.language == "Dart" and not parsed.is_test:
+            if parsed.path.startswith("bin/"):
+                found.append({"kind": "dart executable", "path": parsed.path, "module": parsed.module})
+            if any(symbol.qualname == "main" and symbol.kind == "function" for symbol in parsed.symbols):
+                found.append({"kind": "dart main", "path": parsed.path, "module": parsed.module})
     pyproject = root / "pyproject.toml"
     if pyproject.is_file():
         text = pyproject.read_text(encoding="utf-8", errors="replace")

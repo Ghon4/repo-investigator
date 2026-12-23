@@ -99,8 +99,12 @@ def parse_pytest_summary(text: str) -> dict:
     import re
 
     counts = {"passed": 0, "failed": 0, "skipped": 0, "errors": 0}
+    failed = [
+        {"test": match.group(1).strip(), "error": ""}
+        for match in re.finditer(r"^FAILED\s+(\S+)", text or "", flags=re.MULTILINE)
+    ]
     for word, key in (("passed", "passed"), ("failed", "failed"), ("skipped", "skipped"), ("error", "errors"), ("errors", "errors")):
         match = re.search(rf"(\d+) {word}\b", text or "")
         if match and not counts.get(key):
             counts[key] = int(match.group(1))
-    return {"counts": counts, "failed": [], "suites": [], "success": None, "events": 0}
+    return {"counts": counts, "failed": failed[:20], "suites": [], "success": None, "events": 0}
