@@ -139,7 +139,7 @@ def run_one(root: Path, path: str, command: str, *, execute: bool, timeout: int 
             failed=counts["failed"], errors=counts["errors"], failing_names=names, seconds=seconds,
         )
     return RedResult(
-        status="passed", reason="the test passes on the pinned commit, so the hypothesis is wrong",
+        status="passed", reason="the test passes on the pinned commit",
         seconds=seconds,
     )
 
