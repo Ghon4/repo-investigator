@@ -35,8 +35,6 @@ def run(ctx: Context) -> StageOutcome:
             raise StopRun("s3", "the map is missing, so no reproduction can be written from it")
         if ctx.model is None:
             raise StopRun("s3", "no model, so no reproduction can be written")
-    if candidate is None:
-        raise StopRun("s3", "there is no candidate to prove")
 
     root = ctx.run.work_dir / "repo"
     sha = repo_json.get("pinned_sha") or ""
