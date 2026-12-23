@@ -1,0 +1,18 @@
+{
+  "id": "fix-9de9bac",
+  "source": "contradiction",
+  "title": "Importing the package loads the whole app, so every tool server pays for it",
+  "summary": "python_ai/__init__.py imports the app from python_ai.main at import time, so importing the package pulls in FastAPI, LangGraph and the Sentry SDK. The agent's tool server runs as a child process for every run and imports the package, so it pays for the app it never uses and the tool server depends on the API layer.",
+  "where": [
+    "src/python_ai/__init__.py"
+  ],
+  "symbols": [
+    "app"
+  ],
+  "correct": "Importing the package stays cheap: the app is resolved on first use, and the console script points at python_ai.main:main instead of an attribute the package no longer imports.",
+  "proof": "Import python_ai in a fresh interpreter and check that fastapi and python_ai.main are absent from sys.modules.",
+  "failing_test": "Importing python_ai must not load fastapi or python_ai.main.",
+  "est_lines": 18,
+  "est_files": 2,
+  "behaviour": "module-visible"
+}
