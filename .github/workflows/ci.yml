@@ -54,7 +54,7 @@ jobs:
             --sha 55f85ddea981 --compare-sha 94bd0c4e8948 \
             --candidate-file tests/fixtures/mal-ledger-auths.json \
             --script-file tests/fixtures/mal-ledger-repro.dart \
-            --marker MAL_LEDGER_AUTH_SUMMARY_BUG --execute --json | tee /tmp/proof.json
+            --marker MAL_LEDGER_AUTH_SUMMARY_BUG --until s3 --execute --json | tee /tmp/proof.json
       - name: read the proof
         run: python -c "import json;d=json.load(open('/tmp/proof.json'));c=d['stages']['s3']['checks'];print(c);print(d['stages']['s3'].get('reason'));assert c['verdict']=='proven',c"
       - uses: actions/upload-artifact@v4
@@ -64,3 +64,23 @@ jobs:
           path: |
             /tmp/proof.json
             runs/*/stages/s3/proof.json
+
+      - name: write the failing test on mal-ledger
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          uv run investigate Ghon4/mal-ledger --runs runs \
+            --sha 55f85ddea981 --stages s0,s4 --run-baseline \
+            --candidate-file tests/fixtures/mal-ledger-auths.json \
+            --test-file tests/fixtures/mal-ledger-red-test.dart \
+            --test-path test/replay_auth_summary_test.dart --execute --json | tee /tmp/red.json
+      - name: read the red run
+        run: python -c "import json;d=json.load(open('/tmp/red.json'));c=d['stages']['s4']['checks'];print(c);assert c['red']=='red',c;assert c['errors']==0,c;assert c['suite_comparison']=='blocked',c;assert c['new_failures']==1,c"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: red
+          path: |
+            /tmp/red.json
+            runs/*/stages/s4/red.json

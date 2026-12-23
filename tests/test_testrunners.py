@@ -29,6 +29,18 @@ def test_a_real_dart_event_stream_is_counted():
     assert failed == {"fails on purpose"}
 
 
+def test_a_failing_test_is_reported_once():
+    events = [
+        {"type": "testStart", "test": {"id": 3, "name": "one test", "suiteID": 0}},
+        {"type": "error", "testID": 3, "error": "Expected: <5>"},
+        {"type": "testDone", "testID": 3, "result": "failure", "hidden": False},
+        {"type": "done", "success": False},
+    ]
+    parsed = testrunners.parse_events("\n".join(json.dumps(event) for event in events))
+    assert [item["test"] for item in parsed["failed"]] == ["one test"]
+    assert parsed["counts"]["failed"] == 1
+
+
 def test_hidden_load_tests_are_not_counted():
     events = [
         {"type": "suite", "suite": {"id": 0, "path": "test/a_test.dart"}},

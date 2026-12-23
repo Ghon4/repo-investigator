@@ -86,9 +86,17 @@ def parse_events(text: str) -> dict:
         elif kind == "done":
             success = bool(event.get("success"))
 
+    seen: set[str] = set()
+    unique_failed = []
+    for item in failed:
+        key = item.get("test") or ""
+        if key in seen:
+            continue
+        seen.add(key)
+        unique_failed.append(item)
     return {
         "counts": counts,
-        "failed": failed[:20],
+        "failed": unique_failed[:20],
         "suites": sorted(path for path in suites.values() if path),
         "success": success,
         "events": len(events),

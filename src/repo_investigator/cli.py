@@ -17,7 +17,7 @@ from .runlog import Run
 from .stages import Context, register_all, registry, run_stage
 
 DEFAULT_RUNS = "runs"
-DEFAULT_UNTIL = "s3"
+DEFAULT_UNTIL = "s4"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,6 +66,9 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--execute", action="store_true", help="run repository code (CI job container only)")
     run.add_argument("--script-file", default=None, help="run this reproduction instead of writing one")
     run.add_argument("--marker", default=None, help="the line the supplied script prints")
+    run.add_argument("--test-file", default=None, help="run this test instead of writing one")
+    run.add_argument("--test-path", default=None, help="where the supplied test belongs in the repo")
+    run.add_argument("--stages", default=None, help="run only these stages, such as s4")
     run.add_argument("--json", action="store_true", help="print a summary as JSON")
 
     show = sub.add_parser("show", help="print what a finished run holds")
@@ -140,11 +143,17 @@ def _investigate(args) -> int:
             "candidate": _load_candidate(args.candidate_file),
             "script_file": args.script_file,
             "marker": args.marker,
+            "test_file": args.test_file,
+            "test_path": args.test_path,
         },
     )
 
-    if args.script_file:
-        stages = ["s0", "s3"]
+    if args.stages:
+        stages = [stage.strip() for stage in args.stages.split(",") if stage.strip()]
+    elif args.test_file:
+        stages = ["s0", "s4"]
+    elif args.script_file:
+        stages = [stage for stage in ("s0", "s3", "s4") if _le(args.until, stage)]
     else:
         stages = [
             stage
