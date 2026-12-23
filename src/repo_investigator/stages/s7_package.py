@@ -1,0 +1,126 @@
+"""S7 Package: the branch, the commit message, the PR body and the case file."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from .. import packager
+from ..candidates import Candidate
+from ..errors import StopRun
+from . import Context, StageOutcome
+
+SECTIONS = [
+    "## What was wrong",
+    "## How it was proven",
+    "## What changed",
+    "## How to verify",
+]
+
+
+def run(ctx: Context) -> StageOutcome:
+    green = ctx.stage_json("s6", "green")
+    red = ctx.stage_json("s4", "red")
+    fix = ctx.stage_json("s5", "fix")
+    proof = ctx.stage_json("s3", "proof")
+    repo_json = ctx.stage_json("s0", "repo")
+    if not green or not red or not fix or not proof:
+        raise StopRun("s7", "a package needs a finished run: the proof, the red run, the fix and the green run")
+    if (green.get("red_test") or {}).get("status") != "passed":
+        raise StopRun("s7", "the red test is not passing, so there is nothing to publish")
+    if (green.get("comparison") or {}).get("status") != "clean":
+        raise StopRun("s7", "the suite is not clean, so there is nothing to publish")
+    if not (green.get("cap") or {}).get("ok"):
+        raise StopRun("s7", "the diff is outside the cap, so there is nothing to publish")
+
+    candidate = _candidate(ctx)
+    if candidate is None:
+        raise StopRun("s7", "there is no candidate to package")
+    diff_path = ctx.run.path / "stages/s5/diff.patch"
+    if not diff_path.is_file():
+        raise StopRun("s7", "the diff the fix produced is missing")
+    diff = diff_path.read_text(encoding="utf-8")
+
+    root = ctx.run.work_dir / "repo"
+    style = packager.repo_style(root)
+    pinned = proof.get("pinned_run") or {}
+    comparison = proof.get("comparison_run") or {}
+    package = {
+        "repo": ctx.repo,
+        "title": candidate.title,
+        "pinned_sha": proof.get("pinned_sha") or ctx.sha or "",
+        "compare_sha": (proof.get("comparison") or "").split(" ")[0] if proof.get("comparison") else "",
+        "branch": packager.branch_name(candidate, style),
+        "subject": packager.subject_line(candidate, style),
+        "style": style,
+        "what_is_wrong": _wrong(candidate),
+        "what_changed": _changed(candidate, green.get("cap") or {}),
+        "diff": diff,
+        "proof": {
+            "marker": proof.get("marker") or "",
+            "before": {"exit_code": pinned.get("exit_code"), "output": _output(pinned)},
+            "after": {"exit_code": comparison.get("exit_code"), "output": _output(comparison)},
+        },
+        "repro_path": proof.get("script") or "",
+        "red": red,
+        "green": green,
+        "cap": green.get("cap") or {},
+        "test_command": (repo_json.get("test_command") or {}).get("cmd") or "",
+        "case_path": f"case/{ctx.run.id}/index.md",
+    }
+    body = packager.pr_body(package)
+    page = packager.case_page(package)
+    published = bool(ctx.options.get("publish"))
+    package["published"] = published
+
+    outputs = [
+        ctx.write_stage_text("s7", "pr-body.md", body),
+        ctx.write_stage_text("s7", "case-file.md", page),
+        ctx.write_stage_text("s7", "patch.diff", diff),
+        ctx.write_stage_json("s7", "package", package),
+    ]
+    missing = [section for section in SECTIONS if section not in body]
+    checks = {
+        "prefix": style.get("prefix") or "",
+        "branch": package["branch"],
+        "subject": package["subject"],
+        "sections": len(SECTIONS) - len(missing),
+        "missing_sections": missing,
+        "case_file": "stages/s7/case-file.md",
+        "pr_body": "stages/s7/pr-body.md",
+        "duplicates": "not checked: nothing is opened here",
+        "publish": "published" if published else "patch-only",
+    }
+    if missing:
+        return StageOutcome(
+            status="stopped", reason="the PR body is missing: " + ", ".join(missing), outputs=outputs, checks=checks
+        )
+    if published:
+        raise StopRun(
+            "s7", "opening a pull request needs the write token and his go-ahead, so this run keeps the patch"
+        )
+    return StageOutcome(status="done", outputs=outputs, checks=checks)
+
+
+def _wrong(candidate: Candidate) -> str:
+    return f"{candidate.summary}\n\nThe right behaviour: {candidate.correct}"
+
+
+def _changed(candidate: Candidate, cap: dict) -> str:
+    files = cap.get("files") or []
+    names = ", ".join(f"`{path}`" for path in files)
+    return f"{len(files)} file(s): {names}. {candidate.correct}"
+
+
+def _output(run: dict) -> str:
+    text = ((run.get("stdout") or "") + (run.get("stderr") or "")).strip()
+    return text[-2000:]
+
+
+def _candidate(ctx: Context) -> Candidate | None:
+    given = ctx.options.get("candidate")
+    if not given:
+        return None
+    data = dict(given)
+    data.pop("bar", None)
+    data.pop("verdict", None)
+    return Candidate(**data)

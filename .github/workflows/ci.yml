@@ -85,31 +85,23 @@ jobs:
             /tmp/red.json
             runs/*/stages/s4/red.json
 
-      - name: fix it and prove the suite did not get worse
+      - name: one run from intake to the package
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
-          uv run investigate Ghon4/mal-ledger --runs runs --run-id mal-ledger-red \
-            --sha 55f85ddea981 --stages s0,s4,s5,s6 \
+          uv run investigate Ghon4/mal-ledger --runs runs --run-id mal-ledger-package \
+            --sha 55f85ddea981 --compare-sha 94bd0c4e8948 \
+            --stages s0,s3,s4,s5,s6,s7 --run-baseline \
             --candidate-file tests/fixtures/mal-ledger-auths.json \
+            --script-file tests/fixtures/mal-ledger-repro.dart \
+            --marker MAL_LEDGER_AUTH_SUMMARY_BUG \
             --test-file tests/fixtures/mal-ledger-red-test.dart \
             --test-path test/replay_auth_summary_test.dart \
             --patch-file tests/fixtures/mal-ledger-fix.patch --execute --json | tee /tmp/green.json
-      - name: read the green run
+      - name: read the green run and the package
         run: |
-          python - <<'PY'
-          import json
-          d = json.load(open('/tmp/green.json'))
-          c = d['stages']['s6']['checks']
-          print(c)
-          print(d['stages']['s6'].get('reason'))
-          assert c['red_test'] == 'passed', c
-          assert c['suite_comparison'] == 'clean', c
-          assert c['new_failures'] == 0, c
-          assert c['cap_ok'] is True, c
-          assert 0 < c['changed_lines'] <= 40, c
-          PY
+          python -c "import json;d=json.load(open('/tmp/green.json'));c=d['stages']['s6']['checks'];print(c);print(d['stages']['s6'].get('reason'));assert c['red_test']=='passed',c;assert c['suite_comparison']=='clean',c;assert c['new_failures']==0,c;assert c['cap_ok'] is True,c;assert 0<c['changed_lines']<=40,c;p=d['stages']['s7']['checks'];print(p);print(d['stages']['s7'].get('reason'));assert p['sections']==4,p;assert p['publish']=='patch-only',p;assert p['branch'].startswith(p['prefix'] + '/'),p;assert p['missing_sections']==[],p"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -118,3 +110,6 @@ jobs:
             /tmp/green.json
             runs/*/stages/s5/diff.patch
             runs/*/stages/s6/green.json
+            runs/*/stages/s7/pr-body.md
+            runs/*/stages/s7/case-file.md
+            runs/*/stages/s7/package.json
