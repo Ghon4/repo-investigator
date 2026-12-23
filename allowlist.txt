@@ -9,6 +9,7 @@ Ghon4/voice-notes
 Ghon4/flutter-field-notes
 Ghon4/arabic_guard
 Ghon4/on-device-summary
+Ghon4/mal-ledger
 
 # [upstream] repos: a pull request needs three reviewed runs in that repo
 # first, and then only unattended on this list.

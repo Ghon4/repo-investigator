@@ -1,0 +1,19 @@
+{
+  "id": "fix-94bd0c4",
+  "source": "contradiction",
+  "title": "The restated per-value-day table counts authorisations booked after that day",
+  "summary": "RestatedDayRow.authSummary for a given day lists every authorisation on the account, including ones whose bookingDay is later than that day, so the Day 1 row reports authorisations that did not exist yet.",
+  "where": [
+    "lib/replay/runner.dart"
+  ],
+  "symbols": [
+    "RestatedDayRow",
+    "authSummary"
+  ],
+  "correct": "Each day's restated row lists only authorisations with bookingDay <= that day.",
+  "proof": "Run ReplayRunner().run() and compare every day's authSummary against the booking days of the authorisations it mentions.",
+  "failing_test": "No restated row may mention an authorisation booked after its own day.",
+  "est_lines": 3,
+  "est_files": 1,
+  "behaviour": "module-visible"
+}

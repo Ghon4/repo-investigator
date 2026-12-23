@@ -17,7 +17,7 @@ from .runlog import Run
 from .stages import Context, register_all, registry, run_stage
 
 DEFAULT_RUNS = "runs"
-DEFAULT_UNTIL = "s2"
+DEFAULT_UNTIL = "s3"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -61,6 +61,11 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--budget-input-tokens", type=int, default=250_000)
     run.add_argument("--replay", default=None, metavar="RUN_ID", help="replay a recorded run")
     run.add_argument("--fresh", action="store_true", help="ask the model again even if this commit has answers")
+    run.add_argument("--candidate-file", default=None, help="prove this candidate instead of looking for one")
+    run.add_argument("--compare-sha", default=None, help="tree to compare against instead of the newest release")
+    run.add_argument("--execute", action="store_true", help="run repository code (CI job container only)")
+    run.add_argument("--script-file", default=None, help="run this reproduction instead of writing one")
+    run.add_argument("--marker", default=None, help="the line the supplied script prints")
     run.add_argument("--json", action="store_true", help="print a summary as JSON")
 
     show = sub.add_parser("show", help="print what a finished run holds")
@@ -128,10 +133,24 @@ def _investigate(args) -> int:
         name=name,
         sha=args.sha,
         model=model,
-        options={"run_baseline": args.run_baseline},
+        options={
+            "run_baseline": args.run_baseline,
+            "execute": args.execute,
+            "compare_sha": args.compare_sha,
+            "candidate": _load_candidate(args.candidate_file),
+            "script_file": args.script_file,
+            "marker": args.marker,
+        },
     )
 
-    stages = [stage for stage in registry.names() if _le(args.until, stage)]
+    if args.script_file:
+        stages = ["s0", "s3"]
+    else:
+        stages = [
+            stage
+            for stage in registry.names()
+            if _le(args.until, stage) and not (stage == "s2" and args.candidate_file)
+        ]
     outcome = None
     for stage in stages:
         outcome = run_stage(stage, ctx, force=args.force)
@@ -159,6 +178,12 @@ def _investigate(args) -> int:
     else:
         _print_summary(summary)
     return 0 if summary["outcome"]["status"] == "done" else 1
+
+
+def _load_candidate(path: str | None) -> dict | None:
+    if not path:
+        return None
+    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def _le(until: str, stage: str) -> bool:
