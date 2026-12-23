@@ -1,0 +1,23 @@
+diff --git a/lib/replay/runner.dart b/lib/replay/runner.dart
+index c00022d..29ce6da 100644
+--- a/lib/replay/runner.dart
++++ b/lib/replay/runner.dart
+@@ -299,7 +299,8 @@ final class ReplayRunner {
+         accountId: accountId,
+         capitalisationDay: kWindowEndDay,
+       );
+-      // Refresh Day 6 as-known after capitalisation.
++      // Refresh Day 6 closing/available after capitalisation; the day's
++      // observational interest stays as it was known before the credit.
+       final closing = ledger.balance(accountId, asOfDay: kWindowEndDay);
+       final avail = auths.available(ledger, accountId, asOfDay: kWindowEndDay);
+       final prev = asKnown[kWindowEndDay]![accountId]!;
+@@ -309,7 +310,7 @@ final class ReplayRunner {
+         closing: closing,
+         available: avail,
+         feesBookedToday: prev.feesBookedToday,
+-        observationalInterest: capitalised[accountId]!,
++        observationalInterest: prev.observationalInterest,
+         authSummary: prev.authSummary,
+         errors: prev.errors,
+       );
