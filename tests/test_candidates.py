@@ -1,0 +1,264 @@
+from pathlib import Path
+
+import pytest
+
+from repo_investigator.candidates import (
+    Candidate,
+    check_bar,
+    dedupe,
+    find_contradictions,
+    from_failing_test,
+    from_issue,
+    hypothesis_page,
+    triage_issues,
+)
+from repo_investigator.runlog import Run
+from repo_investigator.stages import Context
+from repo_investigator.stages import s2_pick
+
+STATIC = {
+    "modules": [
+        {"name": "pkg.core", "path": "src/pkg/core.py", "symbols": 3, "importers": 2},
+        {"name": "pkg.cli", "path": "src/pkg/cli.py", "symbols": 2, "importers": 0},
+        {"name": "pkg.util", "path": "src/pkg/util.py", "symbols": 1, "importers": 1},
+        {"name": "pkg.orphan", "path": "src/pkg/orphan.py", "symbols": 1, "importers": 0},
+    ],
+    "symbols": [
+        {"name": "answer", "qualname": "answer", "kind": "function", "module": "pkg.core",
+         "path": "src/pkg/core.py", "line": 12},
+        {"name": "double", "qualname": "double", "kind": "function", "module": "pkg.util",
+         "path": "src/pkg/util.py", "line": 4},
+    ],
+    "tests_to_code": {"pkg.core": ["tests/test_core.py"]},
+    "reachable_modules": ["pkg.cli", "pkg.core", "pkg.util"],
+    "entry_points": [{"kind": "console script", "detail": "pkg = pkg.cli:main"}],
+    "docstrings": [{"path": "src/pkg/core.py", "text": "answer: returns 42"}],
+}
+
+REPO = {"repo": "Ghon4/pkg", "pinned_sha": "0" * 40, "test_command": {"cmd": "uv run pytest"}}
+
+
+def candidate(**overrides) -> Candidate:
+    base = dict(
+        id="issue-1", source="issue", title="answer() returns 41",
+        summary="Calling answer() returns 41 where the documented result is 42.",
+        where=["src/pkg/core.py"], symbols=["answer"],
+        correct="answer() returns 42.", proof="uv run python -c 'from pkg.core import answer; answer()'",
+        failing_test="tests/test_core.py::test_answer", est_lines=4, est_files=1,
+        behaviour="module-visible",
+    )
+    base.update(overrides)
+    return Candidate(**base)
+
+
+def test_a_real_defect_clears_every_rule():
+    subject = candidate()
+    bar = check_bar(subject, STATIC, REPO)
+    assert subject.verdict == "clears"
+    assert all(rule["ok"] for rule in bar.values())
+
+
+def test_documentation_only_is_rejected():
+    subject = candidate(where=["README.md"], symbols=[])
+    check_bar(subject, {**STATIC, "modules": [*STATIC["modules"], {"name": "readme", "path": "README.md"}]}, REPO)
+    assert subject.verdict == "rejected"
+    assert "documentation only" in subject.bar["behaviour"]["reason"]
+
+
+def test_a_manifest_bump_is_rejected():
+    subject = candidate(where=["pyproject.toml"], symbols=[])
+    check_bar(subject, {**STATIC, "modules": [*STATIC["modules"], {"name": "pyproject", "path": "pyproject.toml"}]}, REPO)
+    assert "manifest or dependency" in subject.bar["behaviour"]["reason"]
+
+
+def test_style_work_is_rejected():
+    subject = candidate(title="Fix typo in docstring")
+    check_bar(subject, STATIC, REPO)
+    assert subject.verdict == "rejected"
+    assert "style work" in subject.bar["behaviour"]["reason"]
+
+
+def test_a_file_outside_the_repo_is_rejected():
+    subject = candidate(where=["src/pkg/nope.py"])
+    check_bar(subject, STATIC, REPO)
+    assert "not in the repo" in subject.bar["paths_exist"]["reason"]
+
+
+def test_an_unreachable_module_is_rejected():
+    subject = candidate(where=["src/pkg/orphan.py"], symbols=[])
+    check_bar(subject, STATIC, REPO)
+    assert "nothing reaches this module" in subject.bar["reachable"]["reason"]
+
+
+def test_a_fix_over_the_cap_is_rejected():
+    subject = candidate(est_lines=120, est_files=5)
+    check_bar(subject, STATIC, REPO)
+    assert "over the cap" in subject.bar["small_fix"]["reason"]
+
+
+def test_a_proof_without_a_command_or_file_is_rejected():
+    subject = candidate(proof="it is obviously wrong when you look at it")
+    check_bar(subject, STATIC, REPO)
+    assert "neither a command nor a file" in subject.bar["fast_repro"]["reason"]
+
+
+def test_symbols_that_do_not_exist_are_rejected():
+    subject = candidate(symbols=["not_a_symbol"])
+    check_bar(subject, STATIC, REPO)
+    assert "none of the named symbols" in subject.bar["symbols_exist"]["reason"]
+
+
+def test_the_hypothesis_page_carries_the_bar():
+    subject = candidate()
+    check_bar(subject, STATIC, REPO)
+    page = hypothesis_page(subject, "Ghon4/pkg", "0" * 40)
+    assert "# Candidate issue-1" in page
+    assert "## The test that would fail" in page
+    assert "| behaviour | yes |" in page
+    assert "Verdict: **clears**" in page
+
+
+def test_a_failing_test_becomes_a_candidate():
+    subject = from_failing_test({"test": "tests/test_core.py::test_answer", "error": "assert 41 == 42"}, 0)
+    assert subject.source == "failing-test"
+    assert subject.where == ["tests/test_core.py"]
+    assert "test_answer" in subject.title
+
+
+class FakeModel:
+    def __init__(self, payloads: dict):
+        self.payloads = payloads
+        self.calls = 0
+
+    def complete_json(self, stage, system, user, schema, max_repairs=1):
+        self.calls += 1
+        payload = self.payloads.get(stage, {"candidates": []})
+        return payload, type("Reply", (), {"usage": type("Usage", (), {"to_dict": lambda self: {"prompt_tokens": 10, "completion_tokens": 5}})()})()
+
+
+def test_issue_triage_returns_candidates():
+    payload = {
+        "candidates": [
+            {
+                "issue_number": 7, "title": "answer returns 41",
+                "summary": "Calling answer() returns 41 where the documented result is 42.",
+                "where": ["src/pkg/core.py"], "symbols": ["answer"], "correct": "answer() returns 42.",
+                "proof": "uv run python -c 'from pkg.core import answer; answer()'",
+                "failing_test": "tests/test_core.py::test_answer", "est_lines": 4, "est_files": 1,
+                "behaviour": "module-visible",
+            }
+        ]
+    }
+    model = FakeModel({"s2": payload})
+    candidates, note = triage_issues(
+        model, [{"number": 7, "title": "answer returns 41", "body": "steps", "labels": []}], STATIC, REPO
+    )
+    assert note["found"] == 1
+    assert candidates[0].id == "issue-7"
+    assert candidates[0].evidence["issue_number"] == 7
+
+
+def test_no_issues_means_no_model_call():
+    model = FakeModel({})
+    candidates, note = triage_issues(model, [], STATIC, REPO)
+    assert candidates == []
+    assert note["status"] == "skipped"
+    assert model.calls == 0
+
+
+def test_contradictions_are_read_from_the_readme(tmp_path: Path):
+    (tmp_path / "README.md").write_text("# pkg\n\nanswer() returns 42.\n", encoding="utf-8")
+    payload = {
+        "candidates": [
+            {
+                "title": "answer returns 41 but the README promises 42",
+                "summary": "The README says answer() returns 42 and the code returns 41.",
+                "where": ["src/pkg/core.py"], "symbols": ["answer"], "correct": "answer() returns 42.",
+                "proof": "uv run python -c 'from pkg.core import answer; answer()'",
+                "failing_test": "tests/test_core.py::test_answer", "est_lines": 3, "est_files": 1,
+                "behaviour": "module-visible", "promise": "answer() returns 42.",
+            }
+        ]
+    }
+    model = FakeModel({"s2": payload})
+    candidates, note = find_contradictions(model, STATIC, REPO, tmp_path)
+    assert note["found"] == 1
+    assert candidates[0].source == "contradiction"
+    assert candidates[0].evidence["promise"] == "answer() returns 42."
+
+
+def test_duplicates_are_dropped():
+    first = candidate()
+    second = candidate(id="issue-9")
+    assert [item.id for item in dedupe([first, second])] == ["issue-1"]
+
+
+def _prepared_run(tmp_path: Path, issues: list) -> Context:
+    run = Run.create(tmp_path / "runs", "Ghon4/pkg")
+    run.meta["pinned_sha"] = "0" * 40
+    run.write_json("stages/s0/repo.json", {**REPO, "issues": issues, "baseline": {"status": "ran", "failed_tests": []}})
+    run.write_json("stages/s1/static.json", STATIC)
+    run.write_json("stages/s1/map.json", {"repo": "Ghon4/pkg"})
+    (run.work_dir / "repo").mkdir(parents=True, exist_ok=True)
+    (run.work_dir / "repo" / "README.md").write_text("# pkg\n\nanswer() returns 42.\n", encoding="utf-8")
+    return Context(run=run, repo="Ghon4/pkg", owner="Ghon4", name="pkg", model=None)
+
+
+def test_the_stage_stops_when_nothing_clears(tmp_path: Path):
+    ctx = _prepared_run(tmp_path, [])
+    ctx.model = FakeModel({"s2": {"candidates": []}})
+    outcome = s2_pick.run(ctx)
+    assert outcome.status == "stopped"
+    assert "nothing worth a PR here" in outcome.reason
+    assert ctx.run.read_json("stages/s2/candidates.json")["clearing"] == []
+
+
+def test_the_stage_keeps_three_at_most(tmp_path: Path):
+    issues = [{"number": n, "title": f"bug {n}", "body": "steps"} for n in range(1, 5)]
+    ctx = _prepared_run(tmp_path, issues)
+    places = [
+        ("src/pkg/core.py", "answer"),
+        ("src/pkg/cli.py", "main"),
+        ("src/pkg/util.py", "double"),
+        ("src/pkg/core.py", "double"),
+    ]
+    payload = {
+        "candidates": [
+            {
+                "issue_number": n, "title": f"behaviour {n} is wrong",
+                "summary": "Calling this returns the wrong value where the documented result differs.",
+                "where": [path], "symbols": [symbol], "correct": "It returns what the docs say.",
+                "proof": "uv run python -c 'import pkg; pkg.run()'",
+                "failing_test": "tests/test_core.py::test_answer", "est_lines": 4, "est_files": 1,
+                "behaviour": "module-visible",
+            }
+            for n, (path, symbol) in enumerate(places, start=1)
+        ]
+    }
+    ctx.model = FakeModel({"s2": payload})
+    outcome = s2_pick.run(ctx)
+    assert outcome.status == "done"
+    assert outcome.checks["candidates"] == 4
+    assert outcome.checks["clearing"] == 3
+    assert len(list((ctx.run.path / "stages/s2").glob("candidate-*.md"))) == 3
+
+
+def test_the_stage_drops_duplicates_before_counting(tmp_path: Path):
+    issues = [{"number": n, "title": f"bug {n}", "body": "steps"} for n in (1, 2)]
+    ctx = _prepared_run(tmp_path, issues)
+    payload = {
+        "candidates": [
+            {
+                "issue_number": n, "title": f"answer returns {n}",
+                "summary": "Calling answer() returns the wrong number where the documented result is 42.",
+                "where": ["src/pkg/core.py"], "symbols": ["answer"], "correct": "answer() returns 42.",
+                "proof": "uv run python -c 'from pkg.core import answer; answer()'",
+                "failing_test": "tests/test_core.py::test_answer", "est_lines": 4, "est_files": 1,
+                "behaviour": "module-visible",
+            }
+            for n in (1, 2)
+        ]
+    }
+    ctx.model = FakeModel({"s2": payload})
+    outcome = s2_pick.run(ctx)
+    assert outcome.checks["candidates"] == 1

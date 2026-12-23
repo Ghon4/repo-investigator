@@ -43,7 +43,14 @@ class PythonAdapter:
             parsed.imports = self._regex_imports(text)
             return parsed
 
+        module_doc = ast.get_docstring(tree)
+        if module_doc:
+            parsed.docstrings.append(_first_line(module_doc))
         for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                text_doc = ast.get_docstring(node)
+                if text_doc and len(parsed.docstrings) < 8:
+                    parsed.docstrings.append(f"{node.name}: {_first_line(text_doc)}")
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     parsed.imports.append(
@@ -118,3 +125,11 @@ class PythonAdapter:
                 if name:
                     found.append(ImportRef(raw=name, module=name, line=text[: match.start()].count("\n") + 1))
         return found
+
+
+def _first_line(text: str) -> str:
+    for line in text.strip().splitlines():
+        line = line.strip()
+        if line:
+            return line[:200]
+    return ""

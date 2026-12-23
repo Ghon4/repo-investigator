@@ -40,7 +40,7 @@ A commit that has been mapped before keeps its answers: a second run for the sam
 ## Where it is
 
 - M1: P1 run harness, P2 intake, P3 static map, P4 reading pass. Proof: three of my repos mapped, and a replayed run that lands on the same decisions.
-- M2: in progress. The Dart adapter is in: `lib/` and `package:` imports, classes, mixins, enums, methods and top-level functions, `dart analyze --format json` when the package's dependencies are resolved, and `dart test --reporter=json` / `flutter test --machine` counted from the event stream. Next: candidate finder, reproducer, red/green runner, fixer, case files.
+- M2: in progress. The candidate finder is in: issue triage, a one-page hypothesis per candidate, and the defect bar as code, with every rejection carrying its reason. The Dart adapter is in: `lib/` and `package:` imports, classes, mixins, enums, methods and top-level functions, `dart analyze --format json` when the package's dependencies are resolved, and `dart test --reporter=json` / `flutter test --machine` counted from the event stream. Next: candidate finder, reproducer, red/green runner, fixer, case files.
 - M3: packager, eval bench, budget and kill switch.
 - M4: unattended runs on the allowlist.
 

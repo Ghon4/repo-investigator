@@ -17,7 +17,7 @@ from .runlog import Run
 from .stages import Context, register_all, registry, run_stage
 
 DEFAULT_RUNS = "runs"
-DEFAULT_UNTIL = "s1"
+DEFAULT_UNTIL = "s2"
 
 
 def main(argv: list[str] | None = None) -> int:

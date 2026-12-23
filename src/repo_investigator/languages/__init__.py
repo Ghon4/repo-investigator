@@ -43,6 +43,7 @@ class ParsedFile:
     is_test: bool = False
     has_main_guard: bool = False
     app_objects: list[str] = field(default_factory=list)
+    docstrings: list[str] = field(default_factory=list)
     lines: int = 0
     confidence: str = "high"
 
@@ -67,6 +68,7 @@ class ParsedFile:
             "is_test": self.is_test,
             "has_main_guard": self.has_main_guard,
             "app_objects": self.app_objects,
+            "docstrings": self.docstrings,
             "lines": self.lines,
             "confidence": self.confidence,
         }

@@ -82,6 +82,7 @@ def run(ctx: Context) -> StageOutcome:
     test_command = detect.detect_test_command(clone_dir, files)
     languages = detect.language_mix(clone_dir, files)
     labels = detect.detect_issue_labels(client.labels(ctx.owner, ctx.name))
+    issue_list = [issue for issue in client.open_issues(ctx.owner, ctx.name, limit=50) if "pull_request" not in issue]
 
     merged = client.merged_pulls(ctx.owner, ctx.name, wanted=20)
     style = {
@@ -117,7 +118,19 @@ def run(ctx: Context) -> StageOutcome:
         "test_command": test_command,
         "languages": languages,
         "issue_labels": labels,
-        "open_issues": len(client.open_issues(ctx.owner, ctx.name, limit=50)),
+        "open_issues": len(issue_list),
+        "issues": [
+            {
+                "number": issue.get("number"),
+                "title": issue.get("title"),
+                "body": (issue.get("body") or "")[:1500],
+                "labels": [label.get("name") for label in issue.get("labels") or []],
+                "comments": issue.get("comments"),
+                "created_at": issue.get("created_at"),
+            }
+            for issue in issue_list
+            if "pull_request" not in issue
+        ],
         "style": style,
         "baseline": baseline,
         "notes": notes,
