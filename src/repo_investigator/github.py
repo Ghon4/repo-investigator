@@ -2,17 +2,24 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import urllib.error
 import urllib.parse
 import urllib.request
 
+from .errors import InvestigatorError
+
 API = "https://api.github.com"
 
 
-class GitHubError(Exception):
-    pass
+# a dropped connection, a read timeout and a truncated response all look like this
+TRANSIENT = (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException)
+
+
+class GitHubError(InvestigatorError):
+    """The API could not be reached or refused the call. A sentence, never a traceback."""
 
 
 class GitHubClient:
@@ -32,20 +39,27 @@ class GitHubClient:
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
         request = urllib.request.Request(url, headers=headers)
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                return json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            detail = ""
+        problem = ""
+        for attempt in (1, 2):
             try:
-                detail = exc.read().decode("utf-8", "replace")[:200]
-            except Exception:
-                pass
-            if exc.code in (403, 429) and "rate limit" in detail.lower():
-                raise GitHubError(f"rate limited: {detail}") from exc
-            raise GitHubError(f"HTTP {exc.code} on {path}: {detail}") from exc
-        except urllib.error.URLError as exc:
-            raise GitHubError(f"cannot reach the API: {exc.reason}") from exc
+                with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                    return json.loads(response.read().decode("utf-8"))
+            except urllib.error.HTTPError as exc:
+                detail = ""
+                try:
+                    detail = exc.read().decode("utf-8", "replace")[:200]
+                except Exception:
+                    pass
+                if exc.code in (403, 429) and "rate limit" in detail.lower():
+                    raise GitHubError(f"rate limited: {detail}") from exc
+                problem = f"HTTP {exc.code} on {path}: {detail}"
+                if exc.code < 500 or attempt == 2:
+                    raise GitHubError(problem) from exc
+            except TRANSIENT as exc:
+                problem = f"cannot reach the API: {getattr(exc, 'reason', exc)}"
+                if attempt == 2:
+                    raise GitHubError(problem + " (after a retry)") from exc
+        raise GitHubError(problem)
 
     def repo(self, owner: str, name: str) -> dict:
         return self.get(f"/repos/{owner}/{name}")
