@@ -9,6 +9,7 @@ from ..candidates import Candidate
 from ..errors import StopRun
 from ..reproducer import (
     analyze_script,
+    resolve_sha,
     build_script,
     clone_comparison,
     guard_script,
@@ -105,6 +106,8 @@ def run(ctx: Context) -> StageOutcome:
         if not comparison_ref:
             ref, label = latest_release_ref(root)
             comparison_ref, comparison_label = ref or "", label
+        if comparison_ref:
+            comparison_ref = resolve_sha(root, comparison_ref)
         if comparison_ref and not comparison_ref.startswith(sha[:12]) and comparison_ref != sha:
             compare_tree = ctx.run.work_dir / "compare"
             try:

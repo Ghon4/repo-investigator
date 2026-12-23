@@ -81,6 +81,13 @@ def test_a_named_comparison_commit_proves_the_script_tells_broken_from_fixed():
     assert "tells broken from fixed" in reason
 
 
+def test_a_named_comparison_that_never_ran_proves_nothing():
+    pinned = Run(ok=False, exit_code=255, seconds=0.2, stdout="MARKER_SEEN")
+    verdict, reason = judge(pinned, None, "MARKER_SEEN", "94bd0c4e8948", explicit=True)
+    assert verdict == "not_proven"
+    assert "never ran" in reason
+
+
 def test_a_defect_still_present_upstream_is_kept():
     pinned = Run(ok=False, exit_code=1, seconds=0.4, stdout="MARKER_SEEN")
     comparison = Run(ok=False, exit_code=1, seconds=0.3, stdout="MARKER_SEEN")

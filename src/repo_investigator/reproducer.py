@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import urllib.request
 import re
 import shutil
 import subprocess
@@ -264,6 +265,11 @@ def judge(
         detail = "passed" if pinned.ok else f"failed with exit {pinned.exit_code}"
         return "not_proven", f"the script {detail} on the pinned commit without printing {marker}"
     if comparison is None:
+        if explicit:
+            return "not_proven", (
+                "the wrong behaviour shows on the pinned commit, but the comparison tree "
+                "named for this run never ran"
+            )
         return "proven", "the wrong behaviour shows on the pinned commit; no other tree was compared"
     if comparison.skipped_reason:
         return "proven", "the wrong behaviour shows on the pinned commit; the comparison tree was not run"
@@ -314,6 +320,31 @@ def _excerpts(candidate, root: Path) -> str:
         head = "\n".join(text[:limit])
         chunks.append(f"--- {path} (first {limit} of {len(text)} lines) ---\n{head}")
     return "\n\n".join(chunks)[:12000]
+
+
+def resolve_sha(tree: Path, ref: str) -> str:
+    """A short commit id has to become a full one before it can be fetched."""
+    if not re.fullmatch(r"[0-9a-f]{7,39}", ref):
+        return ref
+    url = remote_url(tree)
+    match = re.search(r"github\.com[:/]([^/]+)/([^/.]+?)(?:\.git)?$", url)
+    if not match:
+        return ref
+    owner, repo = match.group(1), match.group(2)
+    request = urllib.request.Request(
+        f"https://api.github.com/repos/{owner}/{repo}/commits/{ref}",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "repo-investigator",
+            **({"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}"} if os.environ.get("GITHUB_TOKEN") else {}),
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        return payload.get("sha") or ref
+    except Exception:
+        return ref
 
 
 def remote_url(tree: Path) -> str:
