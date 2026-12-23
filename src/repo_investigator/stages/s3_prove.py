@@ -85,7 +85,13 @@ def run(ctx: Context) -> StageOutcome:
         root, command, execute=execute, extra_path=_python_path(root, language)
     )
     attempts = 1
-    if execute and not pinned.timed_out and marker not in (pinned.stdout + pinned.stderr) and not pinned.ok:
+    if (
+        execute
+        and ctx.model is not None
+        and not pinned.timed_out
+        and marker not in (pinned.stdout + pinned.stderr)
+        and not pinned.ok
+    ):
         repaired = repair_script(
             ctx.model, data, (pinned.stdout or "") + (pinned.stderr or ""), candidate
         )

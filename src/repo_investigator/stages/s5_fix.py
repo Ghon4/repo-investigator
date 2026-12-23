@@ -38,6 +38,9 @@ def run(ctx: Context) -> StageOutcome:
             raise StopRun("s5", "the patch is outside the cap: " + "; ".join(cap["problems"]))
         applied = fixer.apply_patch(root, patch) if execute else {"ok": False, "stderr": "not applied here"}
         note = {"source": str(patch_file), "applied": applied}
+        if execute and not applied.get("ok"):
+            ctx.write_stage_json("s5", "fix-rejected", {"patch": patch, "applied": applied})
+            raise StopRun("s5", "the patch did not apply: " + str(applied.get("stderr") or "")[:300])
         touched = cap["files"]
     else:
         if ctx.model is None:

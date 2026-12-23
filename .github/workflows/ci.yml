@@ -140,3 +140,22 @@ jobs:
             /tmp/interest.json
             runs/*/stages/s7/pr-body.md
             runs/*/stages/s7/case-file.md
+      - name: one run on the python defect, intake to package
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          uv run investigate Ghon4/document-chat-rag --runs runs --run-id document-chat-rag-import \
+            --sha 13d164148683 --compare-sha 9de9bace9729 \
+            --stages s0,s3,s4,s5,s6,s7 --run-baseline \
+            --candidate-file tests/fixtures/document-chat-rag-import-candidate.json \
+            --script-file tests/fixtures/document-chat-rag-import-repro.py \
+            --marker DOCUMENT_CHAT_RAG_HEAVY_IMPORT \
+            --test-file tests/fixtures/document-chat-rag-import-red-test.py \
+            --test-path tests/test_import_weight.py \
+            --patch-file tests/fixtures/document-chat-rag-import-fix.patch --execute --json | tee /tmp/import.json
+      - name: read the python defect's run
+        run: |
+          python -c "import json;d=json.load(open('/tmp/import.json'));p=d['stages']['s3']['checks'];print(p);assert p['verdict']=='proven',p;assert p['pinned_exit']==255,p;assert p['comparison_exit']==0,p"
+          python -c "import json;d=json.load(open('/tmp/import.json'));c=d['stages']['s6']['checks'];print(c);assert c['red_test']=='passed',c;assert c['suite_comparison']=='clean',c;assert c['new_failures']==0,c;assert c['cap_ok'] is True,c;assert 0<c['changed_lines']<=40,c"
+          python -c "import json;d=json.load(open('/tmp/import.json'));q=d['stages']['s7']['checks'];print(q);assert q['sections']==4,q;assert q['publish']=='patch-only',q"
