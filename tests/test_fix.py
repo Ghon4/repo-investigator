@@ -212,3 +212,19 @@ def test_the_green_stage_stops_when_the_red_test_did_not_pass(tmp_path: Path):
     assert outcome.status == "stopped"
     assert "not passing" in outcome.reason
     assert outcome.checks["red_test"] == "not_run"
+
+
+def test_a_patch_that_does_not_apply_stops_the_run(tmp_path: Path):
+    run = _run_with_red(tmp_path)
+    patch_file = tmp_path / "stale.patch"
+    patch_file.write_text(
+        "--- a/lib/replay/runner.dart\n+++ b/lib/replay/runner.dart\n"
+        "@@ -1,3 +1,3 @@\n- nothing like this line\n+ something else\n",
+        encoding="utf-8",
+    )
+    ctx = Context(run=run, repo="Ghon4/mal-ledger", owner="Ghon4", name="mal-ledger", model=None,
+                  options={"candidate": _candidate_dict(), "patch_file": str(patch_file), "execute": True})
+    with pytest.raises(StopRun) as caught:
+        s5_fix.run(ctx)
+    assert "did not apply" in str(caught.value)
+    assert (run.path / "stages/s5/fix-rejected.json").is_file()
