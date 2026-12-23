@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from dataclasses import dataclass
@@ -127,9 +128,14 @@ def run_one(root: Path, path: str, command: str, *, execute: bool, timeout: int 
         argv = python_argv(command, path)
     import time
 
+    env = dict(os.environ)
+    # a runner started inside another project's environment would use the wrong python
+    env.pop("VIRTUAL_ENV", None)
     started = time.monotonic()
     try:
-        completed = subprocess.run(argv, cwd=str(root), capture_output=True, text=True, timeout=timeout)
+        completed = subprocess.run(
+            argv, cwd=str(root), capture_output=True, text=True, timeout=timeout, env=env
+        )
     except subprocess.TimeoutExpired:
         return RedResult(status="wrong_reason", reason=f"the test did not finish in {timeout} seconds")
     seconds = time.monotonic() - started
@@ -137,6 +143,18 @@ def run_one(root: Path, path: str, command: str, *, execute: bool, timeout: int 
     parsed = parse_events(output) if runner in ("dart", "flutter") else parse_pytest_summary(output)
     counts = parsed["counts"]
     names = [item["test"] for item in parsed["failed"]]
+    if (
+        runner not in ("dart", "flutter")
+        and completed.returncode != 0
+        and not counts["failed"]
+        and not counts["errors"]
+        and not counts["passed"]
+    ):
+        tail = " ".join(output.split())[-300:]
+        return RedResult(
+            status="wrong_reason",
+            reason=f"the test runner did not run the test: {tail}",
+        )
     if counts["failed"] >= 1 and counts["errors"] == 0:
         return RedResult(
             status="red", reason="the test fails on an assertion about the wrong behaviour",
