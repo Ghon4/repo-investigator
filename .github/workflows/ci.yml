@@ -44,3 +44,15 @@ jobs:
             | tee /tmp/on_device_summary.json
       - name: read the flutter counts
         run: python -c "import json;d=json.load(open('/tmp/on_device_summary.json'));c=d['stages']['s0']['checks'];print(c['baseline'],c['baseline_command'],c['baseline_counts'])"
+
+      - name: prove a real defect on mal-ledger
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          uv run investigate Ghon4/mal-ledger --runs runs \
+            --sha 55f85ddea981 --compare-sha 94bd0c4e8948 \
+            --candidate-file tests/fixtures/mal-ledger-auths.json \
+            --script-file tests/fixtures/mal-ledger-repro.dart \
+            --marker MAL_LEDGER_AUTH_SUMMARY_BUG --execute --json | tee /tmp/proof.json
+      - name: read the proof
+        run: python -c "import json;d=json.load(open('/tmp/proof.json'));c=d['stages']['s3']['checks'];print(c);assert c['verdict']=='proven',c"

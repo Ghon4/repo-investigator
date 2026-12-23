@@ -309,16 +309,28 @@ def _excerpts(candidate, root: Path) -> str:
     return "\n\n".join(chunks)[:12000]
 
 
+def remote_url(tree: Path) -> str:
+    result = subprocess.run(
+        ["git", "remote", "get-url", "origin"], cwd=str(tree), capture_output=True, text=True
+    )
+    return result.stdout.strip()
+
+
 def clone_comparison(source: Path, dest: Path, ref: str) -> None:
+    """Clone one other commit. It comes from the remote: the pinned clone is shallow."""
     if dest.exists():
         shutil.rmtree(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        ["git", "clone", "-q", "--depth", "1", "--branch", ref, str(source), str(dest)],
-        check=True, capture_output=True, text=True,
-    ) if not ref.startswith("refs/") else subprocess.run(
-        ["git", "clone", "-q", "--no-checkout", str(source), str(dest)],
-        check=True, capture_output=True, text=True,
-    )
-    if ref.startswith("refs/") or re.fullmatch(r"[0-9a-f]{7,40}", ref):
-        subprocess.run(["git", "checkout", "-q", ref], cwd=str(dest), check=True, capture_output=True, text=True)
+    url = remote_url(source) or str(source)
+    is_sha = bool(re.fullmatch(r"[0-9a-f]{7,40}", ref))
+    if is_sha:
+        dest.mkdir(parents=True)
+        subprocess.run(["git", "init", "-q"], cwd=str(dest), check=True, capture_output=True, text=True)
+        subprocess.run(["git", "remote", "add", "origin", url], cwd=str(dest), check=True, capture_output=True, text=True)
+        subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", ref], cwd=str(dest), check=True, capture_output=True, text=True)
+        subprocess.run(["git", "checkout", "-q", "--detach", "FETCH_HEAD"], cwd=str(dest), check=True, capture_output=True, text=True)
+    else:
+        subprocess.run(
+            ["git", "clone", "-q", "--depth", "1", "--branch", ref, url, str(dest)],
+            check=True, capture_output=True, text=True,
+        )

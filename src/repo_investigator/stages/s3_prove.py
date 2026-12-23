@@ -178,9 +178,9 @@ def _python_path(tree: Path, language: str) -> str | None:
 
 
 def _prepare(tree: Path, language: str, execute: bool, ctx: Context) -> dict:
-    """Dart needs its package resolved before a script can import it."""
-    if language != "dart" or not execute:
-        return {"status": "skipped", "reason": "nothing to prepare" if not execute else "not dart"}
+    """Dart needs its package resolved before a script can be parsed or run."""
+    if language != "dart":
+        return {"status": "skipped", "reason": "not dart"}
     result = subprocess.run(
         ["dart", "pub", "get"], cwd=str(tree), capture_output=True, text=True, timeout=180
     )
