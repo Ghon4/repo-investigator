@@ -117,7 +117,9 @@ def run(ctx: Context) -> StageOutcome:
         else:
             comparison_label = "the pinned commit is the newest tree"
 
-    verdict, reason = judge(pinned, comparison, marker, comparison_label)
+    verdict, reason = judge(
+        pinned, comparison, marker, comparison_label, explicit=bool(ctx.options.get("compare_sha"))
+    )
     proof = {
         "candidate": candidate.to_dict(),
         "repo": ctx.repo,

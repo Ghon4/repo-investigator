@@ -73,6 +73,14 @@ def test_a_defect_already_fixed_in_the_release_is_dropped():
     assert verdict == "already_fixed"
 
 
+def test_a_named_comparison_commit_proves_the_script_tells_broken_from_fixed():
+    pinned = Run(ok=False, exit_code=1, seconds=0.4, stdout="MARKER_SEEN")
+    comparison = Run(ok=True, exit_code=0, seconds=0.3, stdout="")
+    verdict, reason = judge(pinned, comparison, "MARKER_SEEN", "94bd0c4e8948", explicit=True)
+    assert verdict == "proven"
+    assert "tells broken from fixed" in reason
+
+
 def test_a_defect_still_present_upstream_is_kept():
     pinned = Run(ok=False, exit_code=1, seconds=0.4, stdout="MARKER_SEEN")
     comparison = Run(ok=False, exit_code=1, seconds=0.3, stdout="MARKER_SEEN")

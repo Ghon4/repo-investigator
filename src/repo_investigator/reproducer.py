@@ -246,7 +246,14 @@ def analyze_script(tree: Path, script_path: Path, language: str) -> Run:
     )
 
 
-def judge(pinned: Run, comparison: Run | None, marker: str, comparison_ref: str) -> tuple[str, str]:
+def judge(
+    pinned: Run,
+    comparison: Run | None,
+    marker: str,
+    comparison_ref: str,
+    *,
+    explicit: bool = False,
+) -> tuple[str, str]:
     """What the two runs say. The marker is the evidence, not the exit code."""
     if pinned.skipped_reason:
         return "not_run", pinned.skipped_reason
@@ -266,10 +273,10 @@ def judge(pinned: Run, comparison: Run | None, marker: str, comparison_ref: str)
             f"the wrong behaviour shows on the pinned commit and still on {comparison_ref}, "
             "so the defect is real and not fixed there"
         )
-    if comparison_ref.startswith("fix:"):
+    if explicit or comparison_ref.startswith("fix:"):
         return "proven", (
-            "the wrong behaviour shows on the pinned commit and is gone on the commit that fixed it, "
-            "so the script tells broken from fixed"
+            f"the wrong behaviour shows on the pinned commit and is gone on {comparison_ref}, "
+            "the tree it was compared with, so the script tells broken from fixed"
         )
     return "already_fixed", f"the wrong behaviour is gone on {comparison_ref}, so it is already fixed there"
 
