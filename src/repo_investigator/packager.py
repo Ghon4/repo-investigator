@@ -81,7 +81,8 @@ def pr_body(package: dict) -> str:
             f"(`{package['compare_sha'][:7] if package['compare_sha'] else 'none'}`) it prints nothing and exits 0.",
             "",
             f"The test in `{red.get('test_path')}` fails on the pinned commit for that reason "
-            f"({red.get('failed')} failed, {red.get('errors')} errors) and passes with the change applied.",
+            f"({_red_run(red).get('failed')} failed, {_red_run(red).get('errors')} errors) "
+            "and passes with the change applied.",
             "",
             "## What changed",
             "",
@@ -104,6 +105,12 @@ def pr_body(package: dict) -> str:
             "",
         ]
     )
+
+
+def _red_run(red: dict) -> dict:
+    """The red stage writes its result under "red"; a fixture case keeps it flat."""
+    nested = red.get("red")
+    return nested if isinstance(nested, dict) else red
 
 
 def _check_lines(check: dict | None) -> list[str]:

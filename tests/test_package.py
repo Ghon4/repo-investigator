@@ -146,3 +146,20 @@ def test_publishing_without_a_client_keeps_the_patch(tmp_path: Path):
         s7_package.run(ctx)
     assert "GitHub client" in str(caught.value)
     assert (run.path / "stages/s7/pr-body.md").is_file()
+
+
+def test_the_body_counts_the_red_run_where_the_stage_wrote_it(tmp_path: Path):
+    run = _finished_run(tmp_path)
+    run.write_json(
+        "stages/s4/red.json",
+        {"test_path": "test/replay_auth_summary_test.dart",
+         "red": {"status": "red", "failed": 1, "errors": 0},
+         "suite_before": {"status": "ran", "counts": {"passed": 27, "failed": 1, "errors": 0}, "failed": []}},
+    )
+    ctx = Context(run=run, repo="Ghon4/mal-ledger", owner="Ghon4", name="mal-ledger",
+                  model=None, options={"candidate": _candidate()})
+    outcome = s7_package.run(ctx)
+    assert outcome.status == "done", outcome.reason
+    body = (run.path / "stages/s7/pr-body.md").read_text(encoding="utf-8")
+    assert "1 failed, 0 errors" in body
+    assert "None failed" not in body
