@@ -49,10 +49,16 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -o pipefail
           uv run investigate Ghon4/mal-ledger --runs runs \
             --sha 55f85ddea981 --compare-sha 94bd0c4e8948 \
             --candidate-file tests/fixtures/mal-ledger-auths.json \
             --script-file tests/fixtures/mal-ledger-repro.dart \
             --marker MAL_LEDGER_AUTH_SUMMARY_BUG --execute --json | tee /tmp/proof.json
       - name: read the proof
-        run: python -c "import json;d=json.load(open('/tmp/proof.json'));c=d['stages']['s3']['checks'];print(c);assert c['verdict']=='proven',c"
+        run: python -c "import json;d=json.load(open('/tmp/proof.json'));c=d['stages']['s3']['checks'];print(c);print(d['stages']['s3'].get('reason'));assert c['verdict']=='proven',c"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof
+          path: /tmp/proof.json
