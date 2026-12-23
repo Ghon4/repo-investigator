@@ -70,7 +70,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
-          uv run investigate Ghon4/mal-ledger --runs runs \
+          uv run investigate Ghon4/mal-ledger --runs runs --run-id mal-ledger-red \
             --sha 55f85ddea981 --stages s0,s4 --run-baseline \
             --candidate-file tests/fixtures/mal-ledger-auths.json \
             --test-file tests/fixtures/mal-ledger-red-test.dart \
@@ -84,3 +84,37 @@ jobs:
           path: |
             /tmp/red.json
             runs/*/stages/s4/red.json
+
+      - name: fix it and prove the suite did not get worse
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          uv run investigate Ghon4/mal-ledger --runs runs --run-id mal-ledger-red \
+            --sha 55f85ddea981 --stages s0,s4,s5,s6 \
+            --candidate-file tests/fixtures/mal-ledger-auths.json \
+            --test-file tests/fixtures/mal-ledger-red-test.dart \
+            --test-path test/replay_auth_summary_test.dart \
+            --patch-file tests/fixtures/mal-ledger-fix.patch --execute --json | tee /tmp/green.json
+      - name: read the green run
+        run: |
+          python - <<'PY'
+          import json
+          d = json.load(open('/tmp/green.json'))
+          c = d['stages']['s6']['checks']
+          print(c)
+          print(d['stages']['s6'].get('reason'))
+          assert c['red_test'] == 'passed', c
+          assert c['suite_comparison'] == 'clean', c
+          assert c['new_failures'] == 0, c
+          assert c['cap_ok'] is True, c
+          assert 0 < c['changed_lines'] <= 40, c
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: green
+          path: |
+            /tmp/green.json
+            runs/*/stages/s5/diff.patch
+            runs/*/stages/s6/green.json

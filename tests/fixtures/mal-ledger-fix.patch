@@ -1,0 +1,13 @@
+--- a/lib/replay/runner.dart
++++ b/lib/replay/runner.dart
+@@ -358,8 +358,9 @@ final class ReplayRunner {
+           }
+         }
+         final daily = restatedDaily[accountId]![day - 1];
++        // Only auths that already existed as of this value day (by booking day).
+         final authLines = auths.all.values
+-            .where((a) => a.accountId == accountId)
++            .where((a) => a.accountId == accountId && a.bookingDay <= day)
+             .map(auths.describe)
+             .join('; ');
+         restatedByDay[day]![accountId] = RestatedDayRow(
