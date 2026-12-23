@@ -61,4 +61,6 @@ jobs:
         if: always()
         with:
           name: proof
-          path: /tmp/proof.json
+          path: |
+            /tmp/proof.json
+            runs/*/stages/s3/proof.json
