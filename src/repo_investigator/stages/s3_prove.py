@@ -23,13 +23,18 @@ from . import Context, StageOutcome
 
 def run(ctx: Context) -> StageOutcome:
     repo_json = ctx.stage_json("s0", "repo")
-    static = ctx.stage_json("s1", "static")
-    if not repo_json or not static:
-        raise StopRun("s3", "the map or the intake record is missing")
-    if ctx.model is None:
-        raise StopRun("s3", "no model, so no reproduction can be written")
+    static = ctx.stage_json("s1", "static") or {}
+    if not repo_json:
+        raise StopRun("s3", "the intake record is missing")
 
     candidate = _candidate(ctx)
+    if candidate is None:
+        raise StopRun("s3", "there is no candidate to prove")
+    if not ctx.options.get("script_file"):
+        if not static:
+            raise StopRun("s3", "the map is missing, so no reproduction can be written from it")
+        if ctx.model is None:
+            raise StopRun("s3", "no model, so no reproduction can be written")
     if candidate is None:
         raise StopRun("s3", "there is no candidate to prove")
 
