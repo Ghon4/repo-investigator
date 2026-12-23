@@ -56,3 +56,9 @@ def test_a_python_test_runs_with_the_repo_s_own_pytest():
     assert python_argv("uv run pytest", "tests/test_x.py") == ["uv", "run", "pytest", "-q", "tests/test_x.py"]
     assert python_argv("pytest", "tests/test_x.py") == ["pytest", "-q", "tests/test_x.py"]
     assert python_argv("", "tests/test_x.py") == ["python", "-m", "pytest", "-q", "tests/test_x.py"]
+
+
+def test_the_suite_runs_with_the_repo_s_own_pytest_too():
+    from repo_investigator.testwriter import python_argv
+
+    assert python_argv("uv run pytest", "") == ["uv", "run", "pytest", "-q"]

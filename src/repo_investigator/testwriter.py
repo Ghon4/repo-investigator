@@ -107,12 +107,13 @@ def place_test(root: Path, path: str, content: str) -> Path:
 
 
 def python_argv(command: str, path: str) -> list[str]:
-    """The repo's own pytest, so the test runs where its dependencies live."""
+    """The repo's own pytest, so tests run where their dependencies live."""
     parts = (command or "").split()
+    tail = ["-q", path] if path else ["-q"]
     if "pytest" in parts:
         head = parts[: parts.index("pytest")]
-        return [*head, "pytest", "-q", path]
-    return ["python", "-m", "pytest", "-q", path]
+        return [*head, "pytest", *tail]
+    return ["python", "-m", "pytest", *tail]
 
 
 def run_one(root: Path, path: str, command: str, *, execute: bool, timeout: int = 300) -> RedResult:
@@ -182,16 +183,26 @@ def suite_counts(root: Path, command: str | None, *, execute: bool, timeout: int
     elif runner == "flutter":
         argv = ["flutter", "test", "--machine"]
     else:
-        argv = ["python", "-m", "pytest", "-q"]
+        argv = python_argv(command, "")
     import time
 
+    env = dict(os.environ)
+    env.pop("VIRTUAL_ENV", None)
     started = time.monotonic()
     try:
-        completed = subprocess.run(argv, cwd=str(root), capture_output=True, text=True, timeout=timeout)
+        completed = subprocess.run(
+            argv, cwd=str(root), capture_output=True, text=True, timeout=timeout, env=env
+        )
     except subprocess.TimeoutExpired:
         return {"status": "timeout"}
     output = (completed.stdout or "") + (completed.stderr or "")
     parsed = parse_events(output) if runner in ("dart", "flutter") else parse_pytest_summary(output)
+    counts = parsed["counts"]
+    if runner not in ("dart", "flutter") and not any(counts.values()) and completed.returncode != 0:
+        return {
+            "status": "unavailable",
+            "reason": "the suite did not run: " + " ".join(output.split())[-300:],
+        }
     return {
         "status": "ran",
         "counts": parsed["counts"],
