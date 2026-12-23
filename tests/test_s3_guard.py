@@ -48,3 +48,11 @@ def test_a_script_that_does_not_prove_is_not_repaired_without_a_model(tmp_path: 
     assert calls["repair"] == 0
     assert outcome.status == "stopped"
     assert "without printing" in (outcome.reason or "")
+
+
+def test_a_python_test_runs_with_the_repo_s_own_pytest():
+    from repo_investigator.testwriter import python_argv
+
+    assert python_argv("uv run pytest", "tests/test_x.py") == ["uv", "run", "pytest", "-q", "tests/test_x.py"]
+    assert python_argv("pytest", "tests/test_x.py") == ["pytest", "-q", "tests/test_x.py"]
+    assert python_argv("", "tests/test_x.py") == ["python", "-m", "pytest", "-q", "tests/test_x.py"]

@@ -105,6 +105,15 @@ def place_test(root: Path, path: str, content: str) -> Path:
     return target
 
 
+def python_argv(command: str, path: str) -> list[str]:
+    """The repo's own pytest, so the test runs where its dependencies live."""
+    parts = (command or "").split()
+    if "pytest" in parts:
+        head = parts[: parts.index("pytest")]
+        return [*head, "pytest", "-q", path]
+    return ["python", "-m", "pytest", "-q", path]
+
+
 def run_one(root: Path, path: str, command: str, *, execute: bool, timeout: int = 300) -> RedResult:
     if not execute:
         return RedResult(
@@ -115,7 +124,7 @@ def run_one(root: Path, path: str, command: str, *, execute: bool, timeout: int 
     if runner in ("dart", "flutter"):
         argv = ["dart" if runner == "dart" else "flutter", "test", "--reporter=json" if runner == "dart" else "--machine", path]
     else:
-        argv = ["python", "-m", "pytest", "-q", path]
+        argv = python_argv(command, path)
     import time
 
     started = time.monotonic()
