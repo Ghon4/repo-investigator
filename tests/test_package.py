@@ -138,11 +138,11 @@ def test_a_red_test_that_never_passed_is_not_packaged(tmp_path: Path):
     assert "not passing" in str(caught.value)
 
 
-def test_publishing_needs_the_go_ahead(tmp_path: Path):
+def test_publishing_without_a_client_keeps_the_patch(tmp_path: Path):
     run = _finished_run(tmp_path)
     ctx = Context(run=run, repo="Ghon4/mal-ledger", owner="Ghon4", name="mal-ledger",
                   model=None, options={"candidate": _candidate(), "publish": True})
     with pytest.raises(StopRun) as caught:
         s7_package.run(ctx)
-    assert "go-ahead" in str(caught.value)
+    assert "GitHub client" in str(caught.value)
     assert (run.path / "stages/s7/pr-body.md").is_file()

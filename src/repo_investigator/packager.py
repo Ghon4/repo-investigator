@@ -97,12 +97,24 @@ def pr_body(package: dict) -> str:
             f"{after.get('failed', 0)} failed",
             f"- the only failure before and after is the one already in the repo: {known}",
             f"- `{red.get('test_path')}` passes with the change and fails without it",
+            *(_check_lines(package.get("check"))),
             "",
             f"The full run, with the reproduction output and the diff, is in "
             f"`{package['case_path']}`.",
             "",
         ]
     )
+
+
+def _check_lines(check: dict | None) -> list[str]:
+    if not check:
+        return []
+    if check.get("ran") and check.get("url"):
+        return [f"- the test run dispatched on this branch: {check['url']} ({check.get('conclusion')})"]
+    return [
+        "- no separate check ran on this branch: a pull request opened by this workflow starts none, "
+        "so the suite result above, from the run that made this change, is the evidence"
+    ]
 
 
 def case_page(package: dict) -> str:
