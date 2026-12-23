@@ -113,3 +113,30 @@ jobs:
             runs/*/stages/s7/pr-body.md
             runs/*/stages/s7/case-file.md
             runs/*/stages/s7/package.json
+      - name: one run on the second defect, intake to package
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          uv run investigate Ghon4/mal-ledger --runs runs --run-id mal-ledger-interest \
+            --sha 1ca271b4c196 --compare-sha eff6d2354b43 \
+            --stages s0,s3,s4,s5,s6,s7 --run-baseline \
+            --candidate-file tests/fixtures/mal-ledger-interest-candidate.json \
+            --script-file tests/fixtures/mal-ledger-interest-repro.dart \
+            --marker MAL_LEDGER_DAY6_INTEREST_BUG \
+            --test-file tests/fixtures/mal-ledger-interest-red-test.dart \
+            --test-path test/replay_day6_interest_test.dart \
+            --patch-file tests/fixtures/mal-ledger-interest-fix.patch --execute --json | tee /tmp/interest.json
+      - name: read the second defect's run
+        run: |
+          python -c "import json;d=json.load(open('/tmp/interest.json'));p=d['stages']['s3']['checks'];print(p);assert p['verdict']=='proven',p;assert p['pinned_exit']==255,p;assert p['comparison_exit']==0,p"
+          python -c "import json;d=json.load(open('/tmp/interest.json'));c=d['stages']['s6']['checks'];print(c);assert c['red_test']=='passed',c;assert c['suite_comparison']=='clean',c;assert c['new_failures']==0,c;assert c['cap_ok'] is True,c;assert 0<c['changed_lines']<=40,c"
+          python -c "import json;d=json.load(open('/tmp/interest.json'));q=d['stages']['s7']['checks'];print(q);assert q['sections']==4,q;assert q['publish']=='patch-only',q;assert q['branch'].startswith(q['prefix'] + '/'),q"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: interest
+          path: |
+            /tmp/interest.json
+            runs/*/stages/s7/pr-body.md
+            runs/*/stages/s7/case-file.md

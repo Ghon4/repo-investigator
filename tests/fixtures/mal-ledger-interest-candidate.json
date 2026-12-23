@@ -1,0 +1,19 @@
+{
+  "id": "fix-eff6d235",
+  "source": "contradiction",
+  "title": "Day 6 as-known interest reports the six-day capitalisation credit",
+  "summary": "After capitalisation the Day 6 as-known snapshot is rebuilt with observationalInterest set to the capitalised credit, so the day's own interest is replaced by the six-day total: ACC-001 reports 102 minor units on a day whose interest is 19, ACC-002 reports 8 against 4.",
+  "where": [
+    "lib/replay/runner.dart"
+  ],
+  "symbols": [
+    "DaySnapshot",
+    "observationalInterest"
+  ],
+  "correct": "The Day 6 snapshot keeps the day's observational interest from before capitalisation; only closing and available are refreshed by the credit.",
+  "proof": "Run ReplayRunner().run() and compare the Day 6 as-known observational interest with the restated interest for that day.",
+  "failing_test": "The Day 6 as-known observational interest equals the day's restated interest, not the capitalised credit.",
+  "est_lines": 4,
+  "est_files": 1,
+  "behaviour": "module-visible"
+}
