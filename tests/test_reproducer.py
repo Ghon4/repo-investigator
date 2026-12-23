@@ -56,7 +56,7 @@ def test_the_marker_decides_not_the_exit_code():
     comparison = Run(ok=True, exit_code=0, seconds=0.3, stdout="")
     verdict, reason = judge(pinned, comparison, "MARKER_SEEN", "fix:abc123")
     assert verdict == "proven"
-    assert "gone on the commit that fixed it" in reason
+    assert "tells broken from fixed" in reason
 
 
 def test_a_script_that_never_sees_the_defect_proves_nothing():
