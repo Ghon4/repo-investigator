@@ -61,6 +61,40 @@ class GitHubClient:
                     raise GitHubError(problem + " (after a retry)") from exc
         raise GitHubError(problem)
 
+    def post(self, path: str, payload: dict | None = None):
+        """A write call. Same retry rule as a read, so a blip cannot half-publish."""
+        url = API + path
+        body = json.dumps(payload or {}).encode("utf-8")
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "repo-investigator",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Content-Type": "application/json",
+        }
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        problem = ""
+        for attempt in (1, 2):
+            try:
+                with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                    raw = response.read().decode("utf-8")
+                    return json.loads(raw) if raw.strip() else {}
+            except urllib.error.HTTPError as exc:
+                detail = ""
+                try:
+                    detail = exc.read().decode("utf-8", "replace")[:300]
+                except Exception:
+                    pass
+                problem = f"HTTP {exc.code} on {path}: {detail}"
+                if exc.code < 500 or attempt == 2:
+                    raise GitHubError(problem) from exc
+            except TRANSIENT as exc:
+                problem = f"cannot reach the API: {getattr(exc, 'reason', exc)}"
+                if attempt == 2:
+                    raise GitHubError(problem + " (after a retry)") from exc
+        raise GitHubError(problem)
+
     def repo(self, owner: str, name: str) -> dict:
         return self.get(f"/repos/{owner}/{name}")
 

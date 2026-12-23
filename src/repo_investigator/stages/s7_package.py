@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .. import packager
+from .. import packager, publisher
 from ..candidates import Candidate
 from ..errors import StopRun
 from . import Context, StageOutcome
@@ -94,11 +94,69 @@ def run(ctx: Context) -> StageOutcome:
         return StageOutcome(
             status="stopped", reason="the PR body is missing: " + ", ".join(missing), outputs=outputs, checks=checks
         )
-    if published:
-        raise StopRun(
-            "s7", "opening a pull request needs the write token and his go-ahead, so this run keeps the patch"
+    if not published:
+        return StageOutcome(status="done", outputs=outputs, checks=checks)
+
+    # Publishing is only for his own repositories, only with the workflow token,
+    # and only when the repository lets that token write.
+    client = ctx.options.get("client")
+    if client is None:
+        raise StopRun("s7", "publishing needs the GitHub client, so this run keeps the patch")
+    try:
+        publisher.ensure_own_repo(ctx.owner)
+        settings = publisher.require_pull_request_permission(client, ctx.owner, ctx.name)
+        duplicates = publisher.duplicate_search(
+            client, ctx.owner, ctx.name, [candidate.title, candidate.where[0].split("/")[-1]]
         )
+        if duplicates.get("matches"):
+            ctx.write_stage_json("s7", "duplicates", duplicates)
+            raise StopRun(
+                "s7",
+                "the same fix is already there: "
+                + ", ".join(f"#{m['number']} {m['title']}" for m in duplicates["matches"][:3]),
+            )
+        workflows = publisher.dispatchable_workflows(client, ctx.owner, ctx.name)
+        head = publisher.commit_branch(
+            root, package["pinned_sha"], package["branch"], package["subject"], _author(proof)
+        )
+        publisher.push_branch(root, package["branch"], ctx.repo, client.token)
+        check = {"ran": False, "conclusion": "no separate check ran", "url": ""}
+        if workflows:
+            publisher.dispatch(client, ctx.owner, ctx.name, workflows[0]["path"].split("/")[-1],
+                               package["branch"])
+            check = publisher.wait_for_run(client, ctx.owner, ctx.name, package["branch"])
+            check["ran"] = True
+        body = packager.pr_body({**package, "check": check})
+        opened = publisher.open_pull_request(
+            client, ctx.owner, ctx.name, head=package["branch"],
+            base=_default_branch(ctx, repo_json), title=package["subject"], body=body,
+        )
+    except publisher.PublishRefused as exc:
+        raise StopRun("s7", str(exc)) from exc
+
+    checks.update({
+        "publish": "opened",
+        "workflow_permission": settings.get("default"),
+        "pull_request": opened.get("url"),
+        "commit": head,
+        "check_ran": check.get("ran"),
+        "check_conclusion": check.get("conclusion"),
+        "check_url": check.get("url"),
+    })
+    ctx.write_stage_json("s7", "publish", {**checks, "duplicates": duplicates, "check": check})
     return StageOutcome(status="done", outputs=outputs, checks=checks)
+
+
+def _author(proof: dict) -> dict:
+    author = (proof.get("pinned_run") or {}).get("author") or {}
+    return {
+        "name": author.get("name") or "Mohamed Ghoniem",
+        "email": author.get("email") or "mohamed.maher.ghoniem@gmail.com",
+    }
+
+
+def _default_branch(ctx: Context, repo_json: dict) -> str:
+    return (repo_json or {}).get("default_branch") or "main"
 
 
 def _wrong(candidate: Candidate) -> str:
