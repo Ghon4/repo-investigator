@@ -55,8 +55,11 @@ def require_pull_request_permission(client, owner: str, name: str) -> dict:
     return settings
 
 
-def dispatchable_workflows(client, owner: str, name: str) -> list[dict]:
-    """The repo's own workflows that can be started by hand."""
+OWN_WORKFLOW = "investigate.yml"
+
+
+def dispatchable_workflows(client, owner: str, name: str, *, skip: str = OWN_WORKFLOW) -> list[dict]:
+    """The repo's own workflows that can be started by hand, never the tool's own."""
     found: list[dict] = []
     try:
         listing = client.get(f"/repos/{owner}/{name}/contents/{WORKFLOWS}")
@@ -66,7 +69,7 @@ def dispatchable_workflows(client, owner: str, name: str) -> list[dict]:
         return found
     for entry in listing:
         path = entry.get("path") or ""
-        if not path.endswith((".yml", ".yaml")):
+        if not path.endswith((".yml", ".yaml")) or Path(path).name == skip:
             continue
         try:
             blob = client.get(f"/repos/{owner}/{name}/contents/{path}")

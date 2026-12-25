@@ -118,3 +118,9 @@ def test_publishing_stops_with_a_sentence_when_the_repo_forbids_it(tmp_path: Pat
         s7_package.run(ctx)
     assert "his to change" in str(caught.value)
     assert client.posts == []
+
+
+def test_the_tool_never_dispatches_its_own_workflow():
+    client = FakeClient(workflows=[".github/workflows/investigate.yml", ".github/workflows/tests.yml"])
+    found = publisher.dispatchable_workflows(client, "Ghon4", "mal-ledger")
+    assert [item["name"] for item in found] == ["tests"]
