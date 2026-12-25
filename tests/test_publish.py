@@ -162,3 +162,17 @@ def test_a_comment_that_was_reworded_does_not_hide_a_landed_fix():
     )
     result = publisher.already_on_main(MainClient("  newLine();\n"), "Ghon4", "mal-ledger", patch)
     assert result["status"] == "present"
+
+
+def test_the_command_line_gives_the_publish_step_a_client(tmp_path, monkeypatch):
+    from repo_investigator import cli
+
+    seen = {}
+
+    def fake_investigate(args):
+        seen["args"] = args
+        return 0
+
+    monkeypatch.setattr(cli, "_investigate", fake_investigate)
+    cli.main(["run", "Ghon4/mal-ledger", "--publish", "--intake-only"])
+    assert seen["args"].publish is True
