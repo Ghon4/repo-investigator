@@ -11,6 +11,7 @@ from . import __version__
 from .answers import describe, find_previous_run, recorded_answers
 from .budget import Budget
 from .errors import InvestigatorError
+from .github import GitHubClient
 from .model import build_model
 from .model.base import AnswerCache, ReplayLog
 from .runlog import Run
@@ -150,6 +151,7 @@ def _investigate(args) -> int:
             "test_path": args.test_path,
             "patch_file": args.patch_file,
             "publish": args.publish,
+            "client": GitHubClient() if args.publish else None,
             "case_dir": args.case_dir,
         },
     )

@@ -172,3 +172,21 @@ jobs:
           git config user.email "mohamed.maher.ghoniem@gmail.com"
           git add case
           if git diff --cached --quiet; then echo "no case file changed"; else git commit -m "Add the case files from this run" && git push; fi
+      - name: one run on a defect found today, intake to package
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          uv run investigate Ghon4/mal-ledger --runs runs --run-id mal-ledger-available \
+            --sha 8089980dbfe4 --stages s0,s3,s4,s5,s6,s7,s8 --run-baseline \
+            --candidate-file tests/fixtures/mal-ledger-available-candidate.json \
+            --script-file tests/fixtures/mal-ledger-available-repro.dart \
+            --marker MAL_LEDGER_AVAILABLE_IGNORES_HOLDS \
+            --test-file tests/fixtures/mal-ledger-available-red-test.dart \
+            --test-path test/available_as_of_day_test.dart \
+            --patch-file tests/fixtures/mal-ledger-available-fix.patch --case-dir case --execute --json | tee /tmp/available.json
+      - name: read the new defect's run
+        run: |
+          python -c "import json;d=json.load(open('/tmp/available.json'));p=d['stages']['s3']['checks'];print(p);assert p['verdict']=='proven',p;assert p['pinned_exit']==255,p;assert p['comparison_exit']==0,p;assert p['compared_with'].startswith('fix:'),p"
+          python -c "import json;d=json.load(open('/tmp/available.json'));c=d['stages']['s6']['checks'];print(c);assert c['red_test']=='passed',c;assert c['suite_comparison']=='clean',c;assert c['new_failures']==0,c;assert c['cap_ok'] is True,c;assert 0<c['changed_lines']<=40,c"
+          python -c "import json;d=json.load(open('/tmp/available.json'));q=d['stages']['s8']['checks'];print(q);assert q['runs']>=1,q"
