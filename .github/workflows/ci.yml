@@ -18,6 +18,8 @@ jobs:
 
   dart-suite:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -92,13 +94,13 @@ jobs:
           set -o pipefail
           uv run investigate Ghon4/mal-ledger --runs runs --run-id mal-ledger-package \
             --sha 55f85ddea981 --compare-sha 94bd0c4e8948 \
-            --stages s0,s3,s4,s5,s6,s7 --run-baseline \
+            --stages s0,s3,s4,s5,s6,s7,s8 --run-baseline \
             --candidate-file tests/fixtures/mal-ledger-auths.json \
             --script-file tests/fixtures/mal-ledger-repro.dart \
             --marker MAL_LEDGER_AUTH_SUMMARY_BUG \
             --test-file tests/fixtures/mal-ledger-red-test.dart \
             --test-path test/replay_auth_summary_test.dart \
-            --patch-file tests/fixtures/mal-ledger-fix.patch --execute --json | tee /tmp/green.json
+            --patch-file tests/fixtures/mal-ledger-fix.patch --case-dir case --execute --json | tee /tmp/green.json
       - name: read the green run and the package
         run: |
           python -c "import json;d=json.load(open('/tmp/green.json'));c=d['stages']['s6']['checks'];print(c);print(d['stages']['s6'].get('reason'));assert c['red_test']=='passed',c;assert c['suite_comparison']=='clean',c;assert c['new_failures']==0,c;assert c['cap_ok'] is True,c;assert 0<c['changed_lines']<=40,c;p=d['stages']['s7']['checks'];print(p);print(d['stages']['s7'].get('reason'));assert p['sections']==4,p;assert p['publish']=='patch-only',p;assert p['branch'].startswith(p['prefix'] + '/'),p;assert p['missing_sections']==[],p"
@@ -120,13 +122,13 @@ jobs:
           set -o pipefail
           uv run investigate Ghon4/mal-ledger --runs runs --run-id mal-ledger-interest \
             --sha 1ca271b4c196 --compare-sha eff6d2354b43 \
-            --stages s0,s3,s4,s5,s6,s7 --run-baseline \
+            --stages s0,s3,s4,s5,s6,s7,s8 --run-baseline \
             --candidate-file tests/fixtures/mal-ledger-interest-candidate.json \
             --script-file tests/fixtures/mal-ledger-interest-repro.dart \
             --marker MAL_LEDGER_DAY6_INTEREST_BUG \
             --test-file tests/fixtures/mal-ledger-interest-red-test.dart \
             --test-path test/replay_day6_interest_test.dart \
-            --patch-file tests/fixtures/mal-ledger-interest-fix.patch --execute --json | tee /tmp/interest.json
+            --patch-file tests/fixtures/mal-ledger-interest-fix.patch --case-dir case --execute --json | tee /tmp/interest.json
       - name: read the second defect's run
         run: |
           python -c "import json;d=json.load(open('/tmp/interest.json'));p=d['stages']['s3']['checks'];print(p);assert p['verdict']=='proven',p;assert p['pinned_exit']==255,p;assert p['comparison_exit']==0,p"
@@ -147,15 +149,26 @@ jobs:
           set -o pipefail
           uv run investigate Ghon4/document-chat-rag --runs runs --run-id document-chat-rag-import \
             --sha 13d164148683 --compare-sha 9de9bace9729 \
-            --stages s0,s3,s4,s5,s6,s7 --run-baseline \
+            --stages s0,s3,s4,s5,s6,s7,s8 --run-baseline \
             --candidate-file tests/fixtures/document-chat-rag-import-candidate.json \
             --script-file tests/fixtures/document-chat-rag-import-repro.py \
             --marker DOCUMENT_CHAT_RAG_HEAVY_IMPORT \
             --test-file tests/fixtures/document-chat-rag-import-red-test.py \
             --test-path tests/test_import_weight.py \
-            --patch-file tests/fixtures/document-chat-rag-import-fix.patch --execute --json | tee /tmp/import.json
+            --patch-file tests/fixtures/document-chat-rag-import-fix.patch --case-dir case --execute --json | tee /tmp/import.json
       - name: read the python defect's run
         run: |
           python -c "import json;d=json.load(open('/tmp/import.json'));p=d['stages']['s3']['checks'];print(p);assert p['verdict']=='proven',p;assert p['pinned_exit']==255,p;assert p['comparison_exit']==0,p"
           python -c "import json;d=json.load(open('/tmp/import.json'));c=d['stages']['s6']['checks'];print(c);assert c['red_test']=='passed',c;assert c['suite_comparison']=='clean',c;assert c['new_failures']==0,c;assert c['cap_ok'] is True,c;assert 0<c['changed_lines']<=40,c"
           python -c "import json;d=json.load(open('/tmp/import.json'));q=d['stages']['s7']['checks'];print(q);assert q['sections']==4,q;assert q['publish']=='patch-only',q"
+      - name: the case files are on disk
+        run: |
+          python -c "import json;d=json.load(open('/tmp/import.json'));c=d['stages']['s8']['checks'];print(c);assert c['runs']>=1,c;assert c['case_file'].startswith('case/'),c"
+          ls case
+      - name: keep the case files in the repository
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "Mohamed Ghoniem"
+          git config user.email "mohamed.maher.ghoniem@gmail.com"
+          git add case
+          if git diff --cached --quiet; then echo "no case file changed"; else git commit -m "Add the case files from this run" && git push; fi
