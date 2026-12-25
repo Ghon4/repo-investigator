@@ -124,3 +124,20 @@ def test_the_tool_never_dispatches_its_own_workflow():
     client = FakeClient(workflows=[".github/workflows/investigate.yml", ".github/workflows/tests.yml"])
     found = publisher.dispatchable_workflows(client, "Ghon4", "mal-ledger")
     assert [item["name"] for item in found] == ["tests"]
+
+
+def test_a_fix_already_on_main_is_not_opened_again():
+    class MainClient(FakeClient):
+        def __init__(self, text):
+            super().__init__()
+            self.text = text
+
+        def get(self, path, params=None):
+            if "/contents/" in path:
+                import base64
+                return {"content": base64.b64encode(self.text.encode()).decode()}
+            return super().get(path, params)
+
+    patch = "--- a/lib/x.dart\n+++ b/lib/x.dart\n@@ -1 +1 @@\n-old\n+new line\n"
+    assert publisher.already_on_main(MainClient("new line\n"), "Ghon4", "mal-ledger", patch)["status"] == "present"
+    assert publisher.already_on_main(MainClient("old\n"), "Ghon4", "mal-ledger", patch)["status"] == "absent"

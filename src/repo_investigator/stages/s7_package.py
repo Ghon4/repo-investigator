@@ -115,6 +115,10 @@ def run(ctx: Context) -> StageOutcome:
                 "the same fix is already there: "
                 + ", ".join(f"#{m['number']} {m['title']}" for m in duplicates["matches"][:3]),
             )
+        if publisher.already_on_main(client, ctx.owner, ctx.name, diff).get("status") == "present":
+            raise StopRun(
+                "s7", "the branch already carries this fix, so a pull request would have nothing to land"
+            )
         workflows = publisher.dispatchable_workflows(client, ctx.owner, ctx.name)
         head = publisher.commit_branch(
             root, package["pinned_sha"], package["branch"], package["subject"], _author(proof)
