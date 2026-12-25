@@ -17,7 +17,7 @@ from .runlog import Run
 from .stages import Context, register_all, registry, run_stage
 
 DEFAULT_RUNS = "runs"
-DEFAULT_UNTIL = "s7"
+DEFAULT_UNTIL = "s8"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -71,6 +71,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--stages", default=None, help="run only these stages, such as s4")
     run.add_argument("--patch-file", default=None, help="apply this patch instead of writing a fix")
     run.add_argument("--publish", action="store_true", help="open the pull request (needs the write token)")
+    run.add_argument("--case-dir", default="case", help="where case files are written")
     run.add_argument("--json", action="store_true", help="print a summary as JSON")
 
     show = sub.add_parser("show", help="print what a finished run holds")
@@ -149,6 +150,7 @@ def _investigate(args) -> int:
             "test_path": args.test_path,
             "patch_file": args.patch_file,
             "publish": args.publish,
+            "case_dir": args.case_dir,
         },
     )
 
@@ -157,7 +159,7 @@ def _investigate(args) -> int:
     elif args.test_file:
         stages = ["s0", "s4"]
     elif args.script_file:
-        stages = [stage for stage in ("s0", "s3", "s4", "s5", "s6", "s7") if _le(args.until, stage)]
+        stages = [stage for stage in ("s0", "s3", "s4", "s5", "s6", "s7", "s8") if _le(args.until, stage)]
     else:
         stages = [
             stage

@@ -104,7 +104,7 @@ def run_stage(name: str, context: Context, *, force: bool = False) -> StageOutco
 
 
 def register_all() -> None:
-    from . import s0_intake, s1_map, s2_pick, s3_prove, s4_red, s5_fix, s6_green, s7_package
+    from . import s0_intake, s1_map, s2_pick, s3_prove, s4_red, s5_fix, s6_green, s7_package, s8_learn
 
     registry.add("s0", "Intake", s0_intake.run)
     registry.add("s1", "Map", s1_map.run)
@@ -114,3 +114,4 @@ def register_all() -> None:
     registry.add("s5", "Fix", s5_fix.run)
     registry.add("s6", "Green", s6_green.run)
     registry.add("s7", "Package", s7_package.run)
+    registry.add("s8", "Learn", s8_learn.run)
