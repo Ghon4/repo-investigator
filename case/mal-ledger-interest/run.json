@@ -20,6 +20,9 @@
   },
   "model_calls": null,
   "pinned_sha": "1ca271b4c196b22306858c5cbd6f909dc3c057a9",
+  "publish": {
+    "pull_request": null
+  },
   "repo": "Ghon4/mal-ledger",
   "run": "mal-ledger-interest",
   "stages": {
@@ -60,7 +63,7 @@
         "compared_with": "eff6d2354b43",
         "comparison_exit": 0,
         "pinned_exit": 255,
-        "pinned_seconds": 0.36,
+        "pinned_seconds": 0.31,
         "verdict": "proven"
       },
       "status": "done"
