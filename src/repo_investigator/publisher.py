@@ -106,7 +106,9 @@ def patch_additions(patch: str) -> dict[str, list[str]]:
             added.setdefault(current, [])
         elif line.startswith("+") and not line.startswith("+++") and current:
             text = line[1:].strip()
-            if text:
+            # a comment can be reworded between two fixes of the same line; it does not
+            # decide whether the branch already carries the change
+            if text and not text.startswith(("//", "#", "///", "*")):
                 added[current].append(text)
     return added
 

@@ -141,3 +141,24 @@ def test_a_fix_already_on_main_is_not_opened_again():
     patch = "--- a/lib/x.dart\n+++ b/lib/x.dart\n@@ -1 +1 @@\n-old\n+new line\n"
     assert publisher.already_on_main(MainClient("new line\n"), "Ghon4", "mal-ledger", patch)["status"] == "present"
     assert publisher.already_on_main(MainClient("old\n"), "Ghon4", "mal-ledger", patch)["status"] == "absent"
+
+
+def test_a_comment_that_was_reworded_does_not_hide_a_landed_fix():
+    class MainClient(FakeClient):
+        def __init__(self, text):
+            super().__init__()
+            self.text = text
+
+        def get(self, path, params=None):
+            if "/contents/" in path:
+                import base64
+                return {"content": base64.b64encode(self.text.encode()).decode()}
+            return super().get(path, params)
+
+    patch = (
+        "--- a/lib/x.dart\n+++ b/lib/x.dart\n@@ -1,2 +1,3 @@\n"
+        "+  // a different comment now\n"
+        "-  old();\n+  newLine();\n"
+    )
+    result = publisher.already_on_main(MainClient("  newLine();\n"), "Ghon4", "mal-ledger", patch)
+    assert result["status"] == "present"
