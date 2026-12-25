@@ -1,0 +1,43 @@
+diff --git a/lib/authorization.dart b/lib/authorization.dart
+index a2f0411..34ec576 100644
+--- a/lib/authorization.dart
++++ b/lib/authorization.dart
+@@ -87,10 +87,36 @@ final class AuthorizationBook {
+     return Money.fromMinor(ledger.currencyOf(accountId), holdMinor);
+   }
+ 
+-  /// Available = ledger balance − active holds.
++  /// Holds that were open on [day]: approved on or before it, not released by then.
++  Money heldAsOf(Ledger ledger, String accountId, int day) {
++    var total = 0;
++    for (final id in _byId.keys) {
++      final auth = _byId[id]!;
++      if (auth.accountId != accountId) continue;
++      int? approved;
++      int? released;
++      for (final record in _lifecycle) {
++        if (record.authId != id) continue;
++        if (record.status == AuthorizationStatus.active) {
++          approved ??= record.bookingDay;
++        }
++        if (record.status == AuthorizationStatus.settled ||
++            record.status == AuthorizationStatus.declined ||
++            record.status == AuthorizationStatus.openAtWindowEnd) {
++          released ??= record.bookingDay;
++        }
++      }
++      if (approved == null || approved > day) continue;
++      if (released != null && released <= day) continue;
++      total += auth.holdAmount.minorUnits;
++    }
++    return Money.fromMinor(ledger.currencyOf(accountId), total);
++  }
++
++  /// Available = ledger balance − holds open on that day.
+   Money available(Ledger ledger, String accountId, {required int asOfDay}) {
+     final ledgerBal = ledger.balance(accountId, asOfDay: asOfDay);
+-    final holds = activeHoldTotal(ledger, accountId);
++    final holds = heldAsOf(ledger, accountId, asOfDay);
+     return Money.fromMinor(
+       ledger.currencyOf(accountId),
+       ledgerBal.minorUnits - holds.minorUnits,

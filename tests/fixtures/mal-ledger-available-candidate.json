@@ -1,0 +1,19 @@
+{
+  "id": "fix-available-as-of-day",
+  "source": "reading",
+  "title": "Available on a past day ignores the holds that were open then",
+  "summary": "AuthorizationBook.available subtracts only the holds that are active right now, so any question about a past day reports available equal to the closing balance. In the restated table every day shows available equal to closing, even the days a 200.00 hold was open, and after the window ends no hold is active at all.",
+  "where": [
+    "lib/authorization.dart"
+  ],
+  "symbols": [
+    "AuthorizationBook",
+    "available"
+  ],
+  "correct": "Available for a day subtracts the holds that were open on that day: approved on or before it and not released by then.",
+  "proof": "Book a hold on day 2 and settle it on day 3, then ask for available as of day 2.",
+  "failing_test": "Available as of day 2 must be the day 2 balance minus the hold that was open then.",
+  "est_lines": 30,
+  "est_files": 1,
+  "behaviour": "module-visible"
+}
