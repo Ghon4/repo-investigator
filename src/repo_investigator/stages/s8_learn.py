@@ -55,6 +55,7 @@ def _log(ctx: Context, package: dict) -> dict:
     summary = ctx.run.read_json("run.json", {}) or {}
     return {
         "run": ctx.run.id,
+        "publish": {"pull_request": (ctx.stage_json("s7", "publish") or {}).get("pull_request")},
         "repo": ctx.repo,
         "pinned_sha": package.get("pinned_sha"),
         "branch": package.get("branch"),

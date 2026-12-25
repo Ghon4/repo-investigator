@@ -39,10 +39,24 @@ def read_metrics(case_root: Path) -> dict:
 
 
 def update_metrics(case_root: Path, *, opened: bool = False) -> dict:
+    """Counted from the case folders, so running the same run twice changes nothing."""
     metrics = read_metrics(case_root)
-    metrics["runs"] = int(metrics.get("runs", 0)) + 1
-    if opened:
-        metrics["opened"] = int(metrics.get("opened", 0)) + 1
+    runs = 0
+    opened_runs = 0
+    for folder in sorted(Path(case_root).glob("*")):
+        if not (folder / INDEX).is_file():
+            continue
+        runs += 1
+        log = folder / "run.json"
+        if log.is_file():
+            try:
+                data = json.loads(log.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                data = {}
+            if (data.get("publish") or {}).get("pull_request"):
+                opened_runs += 1
+    metrics["runs"] = runs
+    metrics["opened"] = max(int(metrics.get("opened", 0)), opened_runs)
     for key in ("opened", "merged", "closed_invalid"):
         metrics.setdefault(key, 0)
     path = Path(case_root) / METRICS
