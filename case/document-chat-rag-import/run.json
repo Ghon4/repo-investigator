@@ -1,0 +1,119 @@
+{
+  "branch": "fix-importing-the-package-loads-the-whole",
+  "budget": {
+    "max_calls": 40,
+    "max_input_tokens": 250000,
+    "used_calls": 0,
+    "used_input_tokens": 0
+  },
+  "cap": {
+    "cap": {
+      "files": 3,
+      "lines": 40
+    },
+    "changed_lines": 20,
+    "files": [
+      "pyproject.toml",
+      "src/python_ai/__init__.py"
+    ],
+    "ok": true,
+    "problems": []
+  },
+  "model_calls": null,
+  "pinned_sha": "13d1641486837c430f2f8b9c9fbd3603ef801dfd",
+  "repo": "Ghon4/document-chat-rag",
+  "run": "document-chat-rag-import",
+  "stages": {
+    "s0": {
+      "checks": {
+        "baseline": "ran",
+        "baseline_command": "uv run pytest",
+        "baseline_counts": {
+          "errors": 0,
+          "failed": 0,
+          "passed": 1201,
+          "skipped": 0
+        },
+        "files": 313,
+        "languages": [
+          "Python",
+          "Markdown",
+          "Dart"
+        ],
+        "licence": "MIT",
+        "pinned_sha": "13d164148683",
+        "test_command": "uv run pytest",
+        "test_command_confidence": "high"
+      },
+      "status": "done"
+    },
+    "s1": {
+      "checks": null,
+      "status": "pending"
+    },
+    "s2": {
+      "checks": null,
+      "status": "pending"
+    },
+    "s3": {
+      "checks": {
+        "candidate": "fix-9de9bac",
+        "compared_with": "9de9bace9729",
+        "comparison_exit": 0,
+        "pinned_exit": 255,
+        "pinned_seconds": 1.11,
+        "verdict": "proven"
+      },
+      "status": "done"
+    },
+    "s4": {
+      "checks": {
+        "errors": 0,
+        "failed": 1,
+        "new_failures": 1,
+        "red": "red",
+        "suite_comparison": "blocked",
+        "test_path": "tests/test_import_weight.py"
+      },
+      "status": "done"
+    },
+    "s5": {
+      "checks": {
+        "cap_ok": true,
+        "changed_lines": 20,
+        "patch_files": 2,
+        "red_after": "passed"
+      },
+      "status": "done"
+    },
+    "s6": {
+      "checks": {
+        "cap_ok": true,
+        "changed_lines": 20,
+        "new_failures": 0,
+        "red_test": "passed",
+        "suite_comparison": "clean"
+      },
+      "status": "done"
+    },
+    "s7": {
+      "checks": {
+        "branch": "fix-importing-the-package-loads-the-whole",
+        "case_file": "stages/s7/case-file.md",
+        "duplicates": "not checked: nothing is opened here",
+        "missing_sections": [],
+        "pr_body": "stages/s7/pr-body.md",
+        "prefix": "",
+        "publish": "patch-only",
+        "sections": 4,
+        "subject": "Importing the package loads the whole app, so every tool server pays for it"
+      },
+      "status": "done"
+    },
+    "s8": {
+      "checks": null,
+      "status": "pending"
+    }
+  },
+  "subject": "Importing the package loads the whole app, so every tool server pays for it"
+}

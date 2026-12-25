@@ -1,0 +1,118 @@
+{
+  "branch": "feat/day-6-as-known-interest-reports",
+  "budget": {
+    "max_calls": 40,
+    "max_input_tokens": 250000,
+    "used_calls": 0,
+    "used_input_tokens": 0
+  },
+  "cap": {
+    "cap": {
+      "files": 3,
+      "lines": 40
+    },
+    "changed_lines": 5,
+    "files": [
+      "lib/replay/runner.dart"
+    ],
+    "ok": true,
+    "problems": []
+  },
+  "model_calls": null,
+  "pinned_sha": "1ca271b4c196b22306858c5cbd6f909dc3c057a9",
+  "repo": "Ghon4/mal-ledger",
+  "run": "mal-ledger-interest",
+  "stages": {
+    "s0": {
+      "checks": {
+        "baseline": "ran",
+        "baseline_command": "dart test --reporter=json",
+        "baseline_counts": {
+          "errors": 0,
+          "failed": 1,
+          "passed": 26,
+          "skipped": 0
+        },
+        "files": 49,
+        "languages": [
+          "Dart",
+          "Markdown",
+          "Python"
+        ],
+        "licence": "MIT",
+        "pinned_sha": "1ca271b4c196",
+        "test_command": "dart test",
+        "test_command_confidence": "high"
+      },
+      "status": "done"
+    },
+    "s1": {
+      "checks": null,
+      "status": "pending"
+    },
+    "s2": {
+      "checks": null,
+      "status": "pending"
+    },
+    "s3": {
+      "checks": {
+        "candidate": "fix-eff6d235",
+        "compared_with": "eff6d2354b43",
+        "comparison_exit": 0,
+        "pinned_exit": 255,
+        "pinned_seconds": 0.29,
+        "verdict": "proven"
+      },
+      "status": "done"
+    },
+    "s4": {
+      "checks": {
+        "errors": 0,
+        "failed": 1,
+        "new_failures": 1,
+        "red": "red",
+        "suite_comparison": "blocked",
+        "test_path": "test/replay_day6_interest_test.dart"
+      },
+      "status": "done"
+    },
+    "s5": {
+      "checks": {
+        "cap_ok": true,
+        "changed_lines": 5,
+        "patch_files": 1,
+        "red_after": "passed"
+      },
+      "status": "done"
+    },
+    "s6": {
+      "checks": {
+        "cap_ok": true,
+        "changed_lines": 5,
+        "new_failures": 0,
+        "red_test": "passed",
+        "suite_comparison": "clean"
+      },
+      "status": "done"
+    },
+    "s7": {
+      "checks": {
+        "branch": "feat/day-6-as-known-interest-reports",
+        "case_file": "stages/s7/case-file.md",
+        "duplicates": "not checked: nothing is opened here",
+        "missing_sections": [],
+        "pr_body": "stages/s7/pr-body.md",
+        "prefix": "feat",
+        "publish": "patch-only",
+        "sections": 4,
+        "subject": "feat: day 6 as-known interest reports the six-day capitalisation credit"
+      },
+      "status": "done"
+    },
+    "s8": {
+      "checks": null,
+      "status": "pending"
+    }
+  },
+  "subject": "feat: day 6 as-known interest reports the six-day capitalisation credit"
+}

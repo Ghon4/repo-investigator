@@ -1,0 +1,118 @@
+{
+  "branch": "docs/the-restated-per-value-day-table",
+  "budget": {
+    "max_calls": 40,
+    "max_input_tokens": 250000,
+    "used_calls": 0,
+    "used_input_tokens": 0
+  },
+  "cap": {
+    "cap": {
+      "files": 3,
+      "lines": 40
+    },
+    "changed_lines": 3,
+    "files": [
+      "lib/replay/runner.dart"
+    ],
+    "ok": true,
+    "problems": []
+  },
+  "model_calls": null,
+  "pinned_sha": "55f85ddea981655de7235ea92107b3baf1ae7a00",
+  "repo": "Ghon4/mal-ledger",
+  "run": "mal-ledger-package",
+  "stages": {
+    "s0": {
+      "checks": {
+        "baseline": "ran",
+        "baseline_command": "dart test --reporter=json",
+        "baseline_counts": {
+          "errors": 0,
+          "failed": 1,
+          "passed": 27,
+          "skipped": 0
+        },
+        "files": 46,
+        "languages": [
+          "Dart",
+          "Markdown",
+          "Python"
+        ],
+        "licence": "MIT",
+        "pinned_sha": "55f85ddea981",
+        "test_command": "dart test",
+        "test_command_confidence": "high"
+      },
+      "status": "done"
+    },
+    "s1": {
+      "checks": null,
+      "status": "pending"
+    },
+    "s2": {
+      "checks": null,
+      "status": "pending"
+    },
+    "s3": {
+      "checks": {
+        "candidate": "fix-94bd0c4",
+        "compared_with": "94bd0c4e8948",
+        "comparison_exit": 0,
+        "pinned_exit": 255,
+        "pinned_seconds": 0.26,
+        "verdict": "proven"
+      },
+      "status": "done"
+    },
+    "s4": {
+      "checks": {
+        "errors": 0,
+        "failed": 1,
+        "new_failures": 1,
+        "red": "red",
+        "suite_comparison": "blocked",
+        "test_path": "test/replay_auth_summary_test.dart"
+      },
+      "status": "done"
+    },
+    "s5": {
+      "checks": {
+        "cap_ok": true,
+        "changed_lines": 3,
+        "patch_files": 1,
+        "red_after": "passed"
+      },
+      "status": "done"
+    },
+    "s6": {
+      "checks": {
+        "cap_ok": true,
+        "changed_lines": 3,
+        "new_failures": 0,
+        "red_test": "passed",
+        "suite_comparison": "clean"
+      },
+      "status": "done"
+    },
+    "s7": {
+      "checks": {
+        "branch": "docs/the-restated-per-value-day-table",
+        "case_file": "stages/s7/case-file.md",
+        "duplicates": "not checked: nothing is opened here",
+        "missing_sections": [],
+        "pr_body": "stages/s7/pr-body.md",
+        "prefix": "docs",
+        "publish": "patch-only",
+        "sections": 4,
+        "subject": "docs: the restated per-value-day table counts authorisations booked after that day"
+      },
+      "status": "done"
+    },
+    "s8": {
+      "checks": null,
+      "status": "pending"
+    }
+  },
+  "subject": "docs: the restated per-value-day table counts authorisations booked after that day"
+}
