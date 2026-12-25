@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
+from .. import fixer
 from ..candidates import Candidate
 from ..errors import StopRun
 from ..reproducer import (
@@ -108,7 +110,28 @@ def run(ctx: Context) -> StageOutcome:
     comparison_ref = ctx.options.get("compare_sha") or ""
     comparison_label = comparison_ref
     comparison = None
-    if execute:
+    patch_file = ctx.options.get("patch_file")
+    if execute and not comparison_ref and patch_file:
+        # A defect found on the current tree has no fixed commit to compare with,
+        # so the fixed tree is this tree with the fix applied.
+        compare_tree = ctx.run.work_dir / "compare"
+        try:
+            if compare_tree.exists():
+                shutil.rmtree(compare_tree)
+            shutil.copytree(root, compare_tree)
+            applied = fixer.apply_patch(compare_tree, Path(patch_file).read_text(encoding="utf-8"))
+            if applied.get("ok"):
+                place_script(compare_tree, script, language, name)
+                comparison = run_script(
+                    compare_tree, command, execute=True,
+                    extra_path=_python_path(compare_tree, language),
+                )
+                comparison_label = "fix: the pinned tree with the fix applied"
+            else:
+                comparison_label = f"the fix did not apply: {str(applied.get('stderr'))[:120]}"
+        except OSError as exc:
+            comparison_label = f"could not copy the tree: {exc}"
+    if execute and comparison is None:
         if not comparison_ref:
             ref, label = latest_release_ref(root)
             comparison_ref, comparison_label = ref or "", label
