@@ -32,11 +32,20 @@ def ensure_own_repo(owner: str) -> None:
 
 
 def workflow_settings(client, owner: str, name: str) -> dict:
-    """How the repository treats its own workflow token."""
-    data = client.get(f"/repos/{owner}/{name}/actions/permissions/workflow") or {}
+    """How the repository treats its own workflow token.
+
+    Only an administrator can read this endpoint, so a workflow token gets a 403
+    here. That is not a refusal: the setting is unreadable, and the pull request
+    attempt itself is then the test of whether it may be opened.
+    """
+    try:
+        data = client.get(f"/repos/{owner}/{name}/actions/permissions/workflow") or {}
+    except InvestigatorError as exc:
+        return {"default": "unknown", "can_open_pull_requests": None, "readable": False, "reason": str(exc)}
     return {
         "default": data.get("default_workflow_permissions") or "unknown",
         "can_open_pull_requests": bool(data.get("can_approve_pull_request_reviews")),
+        "readable": True,
     }
 
 
@@ -47,7 +56,7 @@ def require_pull_request_permission(client, owner: str, name: str) -> dict:
     write in its own file; the pull request switch does.
     """
     settings = workflow_settings(client, owner, name)
-    if not settings["can_open_pull_requests"]:
+    if settings["can_open_pull_requests"] is False:
         raise PublishRefused(
             f"{owner}/{name} does not let its workflow token open pull requests "
             f"(default permission {settings['default']}); that setting is his to change, not the tool's"
@@ -186,7 +195,10 @@ def wait_for_run(client, owner: str, name: str, ref: str, *, timeout: int = 900,
 
 
 def open_pull_request(client, owner: str, name: str, *, head: str, base: str, title: str, body: str) -> dict:
-    data = client.post(
-        f"/repos/{owner}/{name}/pulls", {"title": title, "head": head, "base": base, "body": body}
-    )
+    try:
+        data = client.post(
+            f"/repos/{owner}/{name}/pulls", {"title": title, "head": head, "base": base, "body": body}
+        )
+    except InvestigatorError as exc:
+        raise PublishRefused(f"{owner}/{name} refused the pull request: {exc}") from exc
     return {"number": (data or {}).get("number"), "url": (data or {}).get("html_url")}

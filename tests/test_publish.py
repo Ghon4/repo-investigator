@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from repo_investigator import publisher
-from repo_investigator.errors import StopRun
+from repo_investigator.errors import InvestigatorError, StopRun
 from repo_investigator.publisher import PublishRefused
 from repo_investigator.runlog import Run
 from repo_investigator.stages import Context
@@ -64,6 +64,31 @@ def test_a_read_only_default_is_not_a_refusal_on_its_own():
     )
     assert settings["default"] == "read"
     assert settings["can_open_pull_requests"] is True
+
+
+def test_a_settings_endpoint_a_workflow_token_cannot_read_is_not_a_refusal():
+    class Forbidden(FakeClient):
+        def get(self, path, params=None):
+            if path.endswith("/actions/permissions/workflow"):
+                raise InvestigatorError("HTTP 403 on /repos/Ghon4/mal-ledger/actions/permissions/workflow")
+            return super().get(path, params)
+
+    settings = publisher.require_pull_request_permission(Forbidden(), "Ghon4", "mal-ledger")
+    assert settings["can_open_pull_requests"] is None
+    assert settings["readable"] is False
+    assert "403" in settings["reason"]
+
+
+def test_a_refused_pull_request_says_so_instead_of_raising_raw():
+    class NoPullRequest(FakeClient):
+        def post(self, path, payload=None):
+            raise InvestigatorError("HTTP 403 on /repos/Ghon4/mal-ledger/pulls")
+
+    with pytest.raises(PublishRefused) as caught:
+        publisher.open_pull_request(
+            NoPullRequest(), "Ghon4", "mal-ledger", head="b", base="main", title="t", body="b"
+        )
+    assert "refused the pull request" in str(caught.value)
 
 
 def test_only_workflows_that_can_be_started_by_hand_are_offered():
