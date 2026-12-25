@@ -95,6 +95,45 @@ def duplicate_search(client, owner: str, name: str, terms: list[str]) -> dict:
     return {"status": "checked", "query": query, "matches": matches}
 
 
+def patch_additions(patch: str) -> dict[str, list[str]]:
+    """The lines a patch adds, per file, ignoring the diff headers."""
+    added: dict[str, list[str]] = {}
+    current = ""
+    for line in (patch or "").splitlines():
+        if line.startswith("+++ "):
+            name = line[4:].strip()
+            current = name[2:] if name.startswith("b/") else name
+            added.setdefault(current, [])
+        elif line.startswith("+") and not line.startswith("+++") and current:
+            text = line[1:].strip()
+            # a comment can be reworded between two fixes of the same line; it does not
+            # decide whether the branch already carries the change
+            if text and not text.startswith(("//", "#", "///", "*")):
+                added[current].append(text)
+    return added
+
+
+def already_on_main(client, owner: str, name: str, patch: str, *, branch: str = "main") -> dict:
+    """Whether the branch already carries every line the fix would add.
+
+    A rediscovery fixture branches from the commit before the fix, so its patch
+    is already on main. Opening that as a pull request wastes a maintainer's time.
+    """
+    additions = patch_additions(patch)
+    if not additions:
+        return {"status": "unknown", "reason": "the patch adds nothing to compare", "files": {}}
+    found: dict[str, bool] = {}
+    for path, lines in additions.items():
+        try:
+            blob = client.get(f"/repos/{owner}/{name}/contents/{path}", {"ref": branch})
+            text = base64.b64decode((blob or {}).get("content") or "").decode("utf-8", "replace")
+        except InvestigatorError as exc:
+            return {"status": "unknown", "reason": f"{path}: {exc}", "files": found}
+        found[path] = all(line in text for line in lines)
+    present = bool(found) and all(found.values())
+    return {"status": "present" if present else "absent", "files": found}
+
+
 def commit_branch(root: Path, base_sha: str, branch: str, subject: str, author: dict) -> str:
     """The fix as one commit on its own branch, in his name."""
     def git(*args: str) -> str:
