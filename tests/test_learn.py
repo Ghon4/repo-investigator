@@ -45,10 +45,11 @@ def test_a_case_file_lands_at_a_path_a_reader_can_open(tmp_path: Path):
     assert Path(written["page"]).parent.name == "run-1"
 
 
-def test_metrics_count_each_run_and_each_opened_pull_request(tmp_path: Path):
+def test_metrics_count_the_case_files_and_the_pull_requests_they_hold(tmp_path: Path):
     case_root = tmp_path / "case"
-    assert learner.update_metrics(case_root)["runs"] == 1
-    metrics = learner.update_metrics(case_root, opened=True)
+    learner.write_case(case_root, "run-1", "# one\n", {"run": "run-1"})
+    learner.write_case(case_root, "run-2", "# two\n", {"run": "run-2", "publish": {"pull_request": "https://x/1"}})
+    metrics = learner.update_metrics(case_root)
     assert metrics["runs"] == 2
     assert metrics["opened"] == 1
     assert (case_root / learner.METRICS).is_file()
@@ -99,3 +100,13 @@ def test_a_run_without_a_package_has_no_case_file(tmp_path: Path):
     with pytest.raises(StopRun) as caught:
         s8_learn.run(ctx)
     assert "no package" in str(caught.value)
+
+
+def test_running_the_same_case_twice_does_not_change_the_metrics(tmp_path: Path):
+    case_root = tmp_path / "case"
+    learner.write_case(case_root, "run-1", "# one\n", {"run": "run-1"})
+    first = learner.update_metrics(case_root)
+    learner.write_case(case_root, "run-1", "# one\n", {"run": "run-1"})
+    second = learner.update_metrics(case_root)
+    assert first == second
+    assert second["runs"] == 1
