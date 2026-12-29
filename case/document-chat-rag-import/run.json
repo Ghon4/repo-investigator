@@ -64,7 +64,7 @@
         "compared_with": "9de9bace9729",
         "comparison_exit": 0,
         "pinned_exit": 255,
-        "pinned_seconds": 1.09,
+        "pinned_seconds": 1.3,
         "verdict": "proven"
       },
       "status": "done"
@@ -93,6 +93,9 @@
       "checks": {
         "cap_ok": true,
         "changed_lines": 20,
+        "coverage": "no_gate",
+        "coverage_minimum": null,
+        "coverage_percent": null,
         "new_failures": 0,
         "red_test": "passed",
         "suite_comparison": "clean"
