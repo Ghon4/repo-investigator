@@ -57,3 +57,52 @@ def test_symbols_carry_lines_and_owners():
     assert names["Mode"].kind == "enum"
     assert names["Tracing"].kind == "mixin"
     assert names["guard"].kind == "function"
+
+
+def test_a_doc_comment_is_recorded_with_the_declaration_it_describes():
+    from repo_investigator.languages.dart_adapter import DartAdapter
+
+    text = (
+        "/// The ledger keeps one row per value day.\n"
+        "/// It never rewrites an earlier row.\n"
+        "class Ledger {\n"
+        "  /// Adds a row and returns its index.\n"
+        "  int add(String row) => 0;\n"
+        "}\n"
+    )
+    parsed = DartAdapter().parse("lib/ledger.dart", text)
+    assert parsed.docstrings == [
+        "Ledger: The ledger keeps one row per value day.",
+        "add: Adds a row and returns its index.",
+    ]
+
+
+def test_a_plain_comment_is_not_a_promise():
+    from repo_investigator.languages.dart_adapter import DartAdapter
+
+    text = "// just a note\nclass Ledger {}\n"
+    assert DartAdapter().parse("lib/ledger.dart", text).docstrings == []
+
+
+def test_a_doc_comment_at_the_top_of_a_file_belongs_to_the_library():
+    from repo_investigator.languages.dart_adapter import DartAdapter
+
+    text = "/// The public entry points of the package.\nlibrary;\n"
+    parsed = DartAdapter().parse("lib/very_good_cli.dart", text)
+    assert parsed.docstrings == ["very_good_cli: The public entry points of the package."]
+
+
+def test_a_block_doc_comment_is_read_too():
+    from repo_investigator.languages.dart_adapter import DartAdapter
+
+    text = "/**\n * Counts the rows a run wrote.\n */\nint countRows() => 0;\n"
+    assert DartAdapter().parse("lib/count.dart", text).docstrings == [
+        "countRows: Counts the rows a run wrote."
+    ]
+
+
+def test_the_number_of_promises_per_file_is_capped():
+    from repo_investigator.languages.dart_adapter import DartAdapter
+
+    text = "".join(f"/// Promise {index}.\nint f{index}() => 0;\n" for index in range(12))
+    assert len(DartAdapter().parse("lib/many.dart", text).docstrings) == 8

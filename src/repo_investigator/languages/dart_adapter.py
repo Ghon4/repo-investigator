@@ -27,6 +27,9 @@ FUNCTION_RE = re.compile(
     r"[A-Z]\w*(?:<[^>]*>)?)\s+(\w+)\s*\("
 )
 TEST_NAME_RE = re.compile(r"_test\.dart$")
+DOC_LINE_RE = re.compile(r"^\s*///\s?(.*)$")
+DOC_BLOCK_RE = re.compile(r"^\s*/\*\*(.*?)\*/\s*$")
+MAX_DOCSTRINGS = 8
 
 
 class DartAdapter:
@@ -53,7 +56,56 @@ class DartAdapter:
             uri = match.group(1)
             parsed.imports.append(self._import_ref(uri, path, text[: match.start()].count("\n") + 1))
         parsed.symbols = self._symbols(text)
+        parsed.docstrings = self._docstrings(text, parsed.module)
         return parsed
+
+    def _docstrings(self, text: str, module: str) -> list[str]:
+        """What a file promises, from its `///` and `/** */` comments.
+
+        A doc comment belongs to the declaration under it, so the promise is
+        recorded with that name; one at the top of the file belongs to the
+        library. Only the first sentence of each is kept.
+        """
+        found: list[str] = []
+        pending: list[str] = []
+        in_block = False
+        declared = False
+        for raw_line in text.splitlines():
+            line = raw_line.strip()
+            if in_block:
+                head, marker, _ = line.partition("*/")
+                pending.append(" ".join(head.lstrip("*").split()))
+                if marker:
+                    in_block = False
+                continue
+            if line.startswith("/**"):
+                rest = line[3:]
+                head, marker, _ = rest.partition("*/")
+                pending.append(" ".join(head.lstrip("*").split()))
+                in_block = not marker
+                continue
+            doc = DOC_LINE_RE.match(raw_line)
+            if doc:
+                pending.append(doc.group(1).strip())
+                continue
+            if not pending:
+                continue
+            if not line or line.startswith(("@", "//", "/*", "*")):
+                continue
+            name = _declared_name(line)
+            if name is None and line.startswith("library") and not declared:
+                name = module
+            if name:
+                declared = True
+                sentence = _first_sentence(" ".join(part for part in pending if part))
+                if sentence and len(found) < MAX_DOCSTRINGS:
+                    found.append(f"{name}: {sentence}")
+            pending = []
+        if pending and len(found) < MAX_DOCSTRINGS:
+            sentence = _first_sentence(" ".join(part for part in pending if part))
+            if sentence:
+                found.append(f"{module}: {sentence}")
+        return found
 
     def _import_ref(self, uri: str, path: str, line: int) -> ImportRef:
         if uri.startswith("dart:"):
@@ -124,6 +176,34 @@ class DartAdapter:
             if class_name and depth < class_depth:
                 class_name = None
         return symbols
+
+
+KEYWORDS = {"const", "final", "var", "new", "return", "await", "if", "for", "while",
+            "switch", "case", "else", "try", "catch", "throw", "yield", "super", "this"}
+
+
+def _declared_name(line: str) -> str | None:
+    """The name a doc comment is attached to, if this line declares one."""
+    declaration = CLASS_RE.match(line)
+    if declaration and declaration.group(2) not in KEYWORDS:
+        return declaration.group(2)
+    typedef = TYPEDEF_RE.match(line)
+    if typedef and typedef.group(1) not in KEYWORDS:
+        return typedef.group(1)
+    function = FUNCTION_RE.match(line)
+    if function and function.group(2) not in KEYWORDS and line.rstrip().endswith(("{", "=>", ";", "=> {")):
+        return function.group(2)
+    return None
+
+
+def _first_sentence(text: str) -> str:
+    cleaned = " ".join((text or "").split())
+    if not cleaned:
+        return ""
+    for index, character in enumerate(cleaned):
+        if character == "." and (index + 1 == len(cleaned) or cleaned[index + 1] == " "):
+            return cleaned[: index + 1]
+    return cleaned[:240]
 
 
 def dart_module(path: str) -> str:
