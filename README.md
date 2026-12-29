@@ -4,7 +4,7 @@ An agent that reads a GitHub repository, works out how it is put together, picks
 
 **Status: the loop runs end to end on real defects, and has opened a pull request by itself.** From one command it maps a repository, picks a defect, proves it on two trees, writes the test that fails because of it, fixes it, compares the suite, packages the result as a branch, a commit, a pull request body and a case file page, and, on my own repositories, opens the pull request. CI runs the whole loop on four real defects on every push, with every number asserted, and 165 tests cover the tool itself.
 
-The publish path has run live once: [mal-ledger #4](https://github.com/Ghon4/mal-ledger/pull/4), opened by the tool itself from [this run](https://github.com/Ghon4/mal-ledger/actions/runs/51819937010), approved by me, and merged. Publishing stays off on document-chat-rag, where the repository's Actions setting does not let a workflow token open a pull request; that setting is mine to change, not the tool's.
+The publish path has run live once: [mal-ledger #4](https://github.com/Ghon4/mal-ledger/pull/4), opened by the tool itself from [this run](https://github.com/Ghon4/mal-ledger/actions/runs/51819937010), approved by me, and merged. document-chat-rag is out as a target by my decision on 30 December, so the third defect proved there stays a case file and no pull request.
 
 The order everything else follows is in [docs/plan.md](docs/plan.md).
 
@@ -72,7 +72,7 @@ The case files are in [case/](case/), one folder per run, with an index and a me
 
 What is not built: the eval bench, and unattended mode on someone else's repository, which is what M3 and M4 are for.
 
-Milestones: M1 proved. M2 proved except for the third merge: three defects are proved and fixed end to end, and two of the three are merged ([#2](https://github.com/Ghon4/mal-ledger/pull/2) and [#4](https://github.com/Ghon4/mal-ledger/pull/4)); the document-chat-rag one has no pull request because that repository's Actions setting does not let a workflow token open one. M3 and M4 not started.
+Milestones: M1 proved. M2 proved, at two merged defects ([#2](https://github.com/Ghon4/mal-ledger/pull/2) and [#4](https://github.com/Ghon4/mal-ledger/pull/4)); the third, the import-cost defect on document-chat-rag, was dropped by my decision on 30 December and that repository is out as a target entirely. M3 in progress, on VeryGoodOpenSource/very_good_cli: it is the only upstream on the allowlist under the size cap the tool enforces, so the other two are excluded until that changes. M4 not started.
 
 Scoreboard, from the first real run onward:
 
