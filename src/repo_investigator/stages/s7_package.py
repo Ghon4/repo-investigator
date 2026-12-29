@@ -41,7 +41,7 @@ def run(ctx: Context) -> StageOutcome:
     diff = diff_path.read_text(encoding="utf-8")
 
     root = ctx.run.work_dir / "repo"
-    style = packager.repo_style(root)
+    style = packager.style_for_change(root, diff)
     pinned = proof.get("pinned_run") or {}
     comparison = proof.get("comparison_run") or {}
     package = {
