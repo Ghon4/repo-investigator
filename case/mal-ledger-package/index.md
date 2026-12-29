@@ -2,8 +2,8 @@
 
 - repository: `Ghon4/mal-ledger` at `55f85dd`
 - compared with: `94bd0c4`
-- branch: `docs/the-restated-per-value-day-table`
-- commit message: `docs: the restated per-value-day table counts authorisations booked after that day`
+- branch: `fix/the-restated-per-value-day-table`
+- commit message: `fix: the restated per-value-day table counts authorisations booked after that day`
 - diff: 3 lines in 1 file(s), cap 40 / 3
 
 ## The defect

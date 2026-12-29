@@ -1,5 +1,5 @@
 {
-  "branch": "docs/the-restated-per-value-day-table",
+  "branch": "fix/the-restated-per-value-day-table",
   "budget": {
     "max_calls": 40,
     "max_input_tokens": 250000,
@@ -63,7 +63,7 @@
         "compared_with": "94bd0c4e8948",
         "comparison_exit": 0,
         "pinned_exit": 255,
-        "pinned_seconds": 0.26,
+        "pinned_seconds": 0.3,
         "verdict": "proven"
       },
       "status": "done"
@@ -100,15 +100,15 @@
     },
     "s7": {
       "checks": {
-        "branch": "docs/the-restated-per-value-day-table",
+        "branch": "fix/the-restated-per-value-day-table",
         "case_file": "stages/s7/case-file.md",
         "duplicates": "not checked: nothing is opened here",
         "missing_sections": [],
         "pr_body": "stages/s7/pr-body.md",
-        "prefix": "docs",
+        "prefix": "fix",
         "publish": "patch-only",
         "sections": 4,
-        "subject": "docs: the restated per-value-day table counts authorisations booked after that day"
+        "subject": "fix: the restated per-value-day table counts authorisations booked after that day"
       },
       "status": "done"
     },
@@ -117,5 +117,5 @@
       "status": "pending"
     }
   },
-  "subject": "docs: the restated per-value-day table counts authorisations booked after that day"
+  "subject": "fix: the restated per-value-day table counts authorisations booked after that day"
 }

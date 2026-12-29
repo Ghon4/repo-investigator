@@ -1,5 +1,5 @@
 {
-  "branch": "feat/day-6-as-known-interest-reports",
+  "branch": "fix/day-6-as-known-interest-reports",
   "budget": {
     "max_calls": 40,
     "max_input_tokens": 250000,
@@ -63,7 +63,7 @@
         "compared_with": "eff6d2354b43",
         "comparison_exit": 0,
         "pinned_exit": 255,
-        "pinned_seconds": 0.23,
+        "pinned_seconds": 0.3,
         "verdict": "proven"
       },
       "status": "done"
@@ -100,15 +100,15 @@
     },
     "s7": {
       "checks": {
-        "branch": "feat/day-6-as-known-interest-reports",
+        "branch": "fix/day-6-as-known-interest-reports",
         "case_file": "stages/s7/case-file.md",
         "duplicates": "not checked: nothing is opened here",
         "missing_sections": [],
         "pr_body": "stages/s7/pr-body.md",
-        "prefix": "feat",
+        "prefix": "fix",
         "publish": "patch-only",
         "sections": 4,
-        "subject": "feat: day 6 as-known interest reports the six-day capitalisation credit"
+        "subject": "fix: day 6 as-known interest reports the six-day capitalisation credit"
       },
       "status": "done"
     },
@@ -117,5 +117,5 @@
       "status": "pending"
     }
   },
-  "subject": "feat: day 6 as-known interest reports the six-day capitalisation credit"
+  "subject": "fix: day 6 as-known interest reports the six-day capitalisation credit"
 }

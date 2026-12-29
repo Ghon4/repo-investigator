@@ -2,8 +2,8 @@
 
 - repository: `Ghon4/mal-ledger` at `1ca271b`
 - compared with: `eff6d23`
-- branch: `feat/day-6-as-known-interest-reports`
-- commit message: `feat: day 6 as-known interest reports the six-day capitalisation credit`
+- branch: `fix/day-6-as-known-interest-reports`
+- commit message: `fix: day 6 as-known interest reports the six-day capitalisation credit`
 - diff: 5 lines in 1 file(s), cap 40 / 3
 
 ## The defect
