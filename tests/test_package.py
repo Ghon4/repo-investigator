@@ -120,6 +120,18 @@ def test_a_repository_without_prefixes_keeps_its_plain_subject(tmp_path: Path):
     )
 
 
+def test_the_pr_body_carries_the_coverage_the_repository_gates_on():
+    lines = packager._coverage_lines(
+        {"status": "ran", "percent": 98.4, "minimum": 100, "report_on": "lib",
+         "source": "VeryGoodOpenSource/very_good_workflows/.github/workflows/dart_package.yml@v2"}
+    )
+    assert lines == [
+        "- coverage on the `lib` tree: 98.4% against the repository's own minimum of 100% "
+        "(VeryGoodOpenSource/very_good_workflows/.github/workflows/dart_package.yml@v2)"
+    ]
+    assert packager._coverage_lines({"status": "no_gate"}) == []
+
+
 def _finished_run(tmp_path: Path, *, comparison: str = "clean", red: str = "passed") -> Run:
     run = Run.create(tmp_path / "runs", "Ghon4/mal-ledger")
     run.write_json("stages/s0/repo.json", {"test_command": {"cmd": "dart test"}})

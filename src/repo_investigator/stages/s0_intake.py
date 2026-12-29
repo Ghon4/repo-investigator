@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from .. import detect, gitrepo, testrunners
+from .. import coverage, detect, gitrepo, testrunners
 from ..errors import StopRun
 from ..github import GitHubClient, GitHubError
 from . import Context, StageOutcome
@@ -94,6 +94,7 @@ def run(ctx: Context) -> StageOutcome:
         ],
     }
 
+    coverage_gate = coverage.find_gate(clone_dir, client, ctx.owner, ctx.name)
     baseline = _baseline(ctx, clone_dir, test_command)
 
     repo_json = {
@@ -116,6 +117,7 @@ def run(ctx: Context) -> StageOutcome:
         "runtimes": runtimes,
         "dart": dart_package,
         "test_command": test_command,
+        "coverage_gate": coverage_gate,
         "languages": languages,
         "issue_labels": labels,
         "open_issues": len(issue_list),

@@ -168,6 +168,7 @@ def pr_body(package: dict) -> str:
             f"{after.get('failed', 0)} failed",
             f"- the only failure before and after is the one already in the repo: {known}",
             f"- `{red.get('test_path')}` passes with the change and fails without it",
+            *(_coverage_lines(green.get("coverage"))),
             *(_check_lines(package.get("check"))),
             "",
             f"The full run, with the reproduction output and the diff, is in "
@@ -181,6 +182,17 @@ def _red_run(red: dict) -> dict:
     """The red stage writes its result under "red"; a fixture case keeps it flat."""
     nested = red.get("red")
     return nested if isinstance(nested, dict) else red
+
+
+def _coverage_lines(measured: dict | None) -> list[str]:
+    """The repository's own coverage bar, when it has one."""
+    if not measured or measured.get("status") != "ran":
+        return []
+    return [
+        f"- coverage on the `{measured.get('report_on')}` tree: {measured.get('percent')}% "
+        f"against the repository's own minimum of {measured.get('minimum')}% "
+        f"({measured.get('source')})"
+    ]
 
 
 def _check_lines(check: dict | None) -> list[str]:
