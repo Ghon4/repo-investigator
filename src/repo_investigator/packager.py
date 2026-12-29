@@ -36,6 +36,76 @@ def repo_style(root: Path, limit: int = 40) -> dict:
             "samples": subjects[:5]}
 
 
+CODE_SUFFIXES = {
+    ".dart", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java",
+    ".kt", ".kts", ".swift", ".m", ".mm", ".rb", ".php", ".cs", ".c", ".h", ".cc", ".cpp",
+    ".hpp", ".scala", ".ex", ".exs", ".erl", ".hs", ".lua", ".pl", ".jl",
+}
+DOC_SUFFIXES = {".md", ".mdx", ".rst", ".txt", ".adoc", ".org"}
+TEST_DIRS = {"test", "tests", "spec", "specs", "__tests__", "test_driver", "integration_test"}
+BUILD_NAMES = {
+    "pubspec.yaml", "pubspec.lock", "package.json", "package-lock.json", "yarn.lock",
+    "pyproject.toml", "uv.lock", "poetry.lock", "requirements.txt", "cargo.toml",
+    "cargo.lock", "go.mod", "go.sum", "gemfile", "gemfile.lock", "makefile", "dockerfile",
+}
+TEST_NAME = re.compile(r"^(test_.*\.py|.*_test\.(dart|go|py|rb|exs)|.*\.(test|spec)\.(js|ts|tsx|jsx))$")
+
+
+def file_kind(path: str) -> str:
+    """What kind of file this is, by the conventions a repository already keeps."""
+    parts = [part.lower() for part in Path(path).parts]
+    name = parts[-1] if parts else ""
+    folders = parts[:-1]
+    if folders[:2] == [".github", "workflows"] or name in (".gitlab-ci.yml", "jenkinsfile"):
+        return "ci"
+    if TEST_NAME.match(name) or any(folder in TEST_DIRS for folder in folders):
+        return "test"
+    if name in BUILD_NAMES:
+        return "build"
+    if Path(name).suffix in DOC_SUFFIXES or "docs" in folders:
+        return "docs"
+    if Path(name).suffix in CODE_SUFFIXES:
+        return "code"
+    if Path(name).suffix in {".yaml", ".yml", ".toml", ".json", ".ini", ".cfg"}:
+        return "chore"
+    return "other"
+
+
+def diff_paths(diff: str) -> list[str]:
+    """The files a patch touches, from its headers."""
+    paths: list[str] = []
+    for line in (diff or "").splitlines():
+        if line.startswith("+++ "):
+            name = line[4:].strip()
+            if name == "/dev/null":
+                continue
+            name = name[2:] if name.startswith("b/") else name
+            if name not in paths:
+                paths.append(name)
+    return paths
+
+
+def change_kind(diff: str) -> str:
+    """The kind of change this is, from the files it touches.
+
+    The tool only ever packages a fix for a proved defect, so anything that
+    reaches source code is a fix; the rest follow the file that was touched.
+    """
+    kinds = {file_kind(path) for path in diff_paths(diff)}
+    for kind in ("code", "test", "ci", "build", "docs", "chore"):
+        if kind in kinds:
+            return "fix" if kind == "code" else kind
+    return "fix"
+
+
+def style_for_change(root: Path, diff: str) -> dict:
+    """The repository's habits, with the prefix the change itself earns."""
+    style = repo_style(root)
+    if not style.get("prefix"):
+        return style
+    return {**style, "prefix": change_kind(diff)}
+
+
 def slug(text: str, words: int = 6) -> str:
     cleaned = re.sub(r"[^a-z0-9 ]+", " ", text.lower())
     return "-".join([part for part in cleaned.split() if part][:words])

@@ -62,6 +62,64 @@ def test_the_branch_and_the_subject_follow_the_style(tmp_path: Path):
     assert packager.subject_line(candidate, style) == "fix: restated per-day auth summary counts later bookings"
 
 
+def _docs_heavy_repo(root: Path) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q"], cwd=str(root), check=True)
+    subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=str(root), check=True)
+    subprocess.run(["git", "config", "user.name", "t"], cwd=str(root), check=True)
+    for subject in ("docs: worklog", "docs: numbers", "docs: rejected list", "docs: readme",
+                    "feat: day close", "fix: count a failing test once"):
+        (root / "f.txt").write_text(subject, encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=str(root), check=True)
+        subprocess.run(["git", "commit", "-qm", subject], cwd=str(root), check=True)
+    return root
+
+
+def test_a_fix_in_source_code_is_a_fix_even_when_the_history_is_mostly_docs(tmp_path: Path):
+    style = packager.style_for_change(_docs_heavy_repo(tmp_path / "repo"), DIFF)
+    assert style["prefix"] == "fix"
+    from repo_investigator.candidates import Candidate
+
+    candidate = Candidate(**_candidate())
+    assert packager.subject_line(candidate, style) == "fix: restated per-day auth summary counts later bookings"
+    assert packager.branch_name(candidate, style) == "fix/restated-per-day-auth-summary-counts"
+
+
+def test_a_documentation_only_change_is_docs(tmp_path: Path):
+    diff = "--- a/docs/notes.md\n+++ b/docs/notes.md\n@@ -1 +1 @@\n-a\n+b\n"
+    style = packager.style_for_change(_docs_heavy_repo(tmp_path / "repo"), diff)
+    assert style["prefix"] == "docs"
+
+
+def test_a_test_only_change_is_a_test(tmp_path: Path):
+    diff = "--- a/test/x_test.dart\n+++ b/test/x_test.dart\n@@ -1 +1 @@\n-a\n+b\n"
+    assert packager.change_kind(diff) == "test"
+
+
+def test_a_workflow_change_is_ci(tmp_path: Path):
+    diff = "--- a/.github/workflows/tests.yml\n+++ b/.github/workflows/tests.yml\n@@ -1 +1 @@\n-a\n+b\n"
+    assert packager.change_kind(diff) == "ci"
+
+
+def test_a_repository_without_prefixes_keeps_its_plain_subject(tmp_path: Path):
+    root = tmp_path / "repo"
+    root.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q"], cwd=str(root), check=True)
+    subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=str(root), check=True)
+    subprocess.run(["git", "config", "user.name", "t"], cwd=str(root), check=True)
+    for subject in ("Add the ledger", "Close the day", "Count a failing test once"):
+        (root / "f.txt").write_text(subject, encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=str(root), check=True)
+        subprocess.run(["git", "commit", "-qm", subject], cwd=str(root), check=True)
+    style = packager.style_for_change(root, DIFF)
+    assert style["prefix"] == ""
+    from repo_investigator.candidates import Candidate
+
+    assert packager.subject_line(Candidate(**_candidate()), style) == (
+        "Restated per-day auth summary counts later bookings"
+    )
+
+
 def _finished_run(tmp_path: Path, *, comparison: str = "clean", red: str = "passed") -> Run:
     run = Run.create(tmp_path / "runs", "Ghon4/mal-ledger")
     run.write_json("stages/s0/repo.json", {"test_command": {"cmd": "dart test"}})
