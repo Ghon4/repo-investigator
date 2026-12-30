@@ -102,8 +102,14 @@ def _bench(args) -> int:
         runs_root = Path(args.runs)
         with contextlib.redirect_stdout(io.StringIO()):
             code = _investigate(_parser().parse_args(bench.argv_for(case, str(runs_root))))
-        verdict = bench.verdict_of(runs_root / f"bench-{case['id']}")
-        rows.append({"id": case["id"], "repo": case["repo"], "sha": case["sha"], "exit": code, **verdict})
+        run_dir = runs_root / f"bench-{case['id']}"
+        verdict = bench.verdict_of(run_dir)
+        row = {"id": case["id"], "repo": case["repo"], "sha": case["sha"], "exit": code, **verdict}
+        if case.get("expect"):
+            row["expect"] = case["expect"]
+            row["files"] = bench.proven_files(run_dir)
+            row["hit"] = verdict.get("verdict") == "proven" and bench.rediscovered(run_dir, case["expect"])
+        rows.append(row)
     report = bench.summarise(rows)
     bench.write_report(report)
     if args.json:

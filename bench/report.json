@@ -1,7 +1,7 @@
 {
-  "cases": 4,
-  "missed": 0,
-  "rate": 1.0,
+  "cases": 5,
+  "missed": 1,
+  "rate": 0.8,
   "rediscovered": 4,
   "rows": [
     {
@@ -43,6 +43,22 @@
       "repo": "Ghon4/document-chat-rag",
       "sha": "13d164148683",
       "verdict": "proven"
+    },
+    {
+      "comparison_exit": null,
+      "exit": 1,
+      "expect": [
+        "lib/replay/runner.dart",
+        "lib/replay/report.dart"
+      ],
+      "files": [],
+      "hit": false,
+      "id": "rediscover-auths",
+      "pinned_exit": null,
+      "reason": null,
+      "repo": "Ghon4/mal-ledger",
+      "sha": "55f85ddea981",
+      "verdict": "pending"
     }
   ]
 }

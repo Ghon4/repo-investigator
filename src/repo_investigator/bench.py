@@ -13,7 +13,8 @@ from pathlib import Path
 CASES = "bench/cases.json"
 REPORT = "bench/report.json"
 PAGE = "bench/report.md"
-REQUIRED = ("id", "repo", "sha", "candidate", "script", "marker")
+REQUIRED = ("id", "repo", "sha")
+SUPPLIED = ("candidate", "script", "marker")
 
 
 def load_cases(path: Path | str) -> list[dict]:
@@ -27,6 +28,13 @@ def load_cases(path: Path | str) -> list[dict]:
         missing = [key for key in REQUIRED if not case.get(key)]
         if missing:
             raise ValueError(f"a case is missing {', '.join(missing)}: {case}")
+        given = [key for key in SUPPLIED if case.get(key)]
+        if given and len(given) != len(SUPPLIED):
+            raise ValueError(f"a case supplies some of {', '.join(SUPPLIED)} but not all: {case}")
+        if not given and not case.get("expect"):
+            raise ValueError(
+                f"a case either supplies its own reproduction or names the files to rediscover: {case}"
+            )
         if case["id"] in seen:
             raise ValueError(f"two cases share the id {case['id']}")
         seen.add(case["id"])
@@ -35,22 +43,50 @@ def load_cases(path: Path | str) -> list[dict]:
 
 
 def argv_for(case: dict, runs_root: str) -> list[str]:
-    """The command that proves this case from its pinned commit."""
+    """The command that runs this case from its pinned commit.
+
+    A case that supplies its own reproduction only has to prove it. A case that
+    does not is a rediscovery: the tool has to map the repository, pick the
+    defect and write the reproduction itself.
+    """
+    supplied = all(case.get(key) for key in SUPPLIED)
     argv = [
         "run", case["repo"],
         "--runs", runs_root,
         "--run-id", f"bench-{case['id']}",
         "--sha", case["sha"],
-        "--stages", "s0,s3",
+        "--stages", "s0,s3" if supplied else "s0,s1,s2,s3",
         "--run-baseline",
-        "--candidate-file", case["candidate"],
-        "--script-file", case["script"],
-        "--marker", case["marker"],
         "--execute",
     ]
+    if supplied:
+        argv.extend([
+            "--candidate-file", case["candidate"],
+            "--script-file", case["script"],
+            "--marker", case["marker"],
+        ])
     if case.get("compare_sha"):
         argv.extend(["--compare-sha", case["compare_sha"]])
     return argv
+
+
+def proven_files(run_dir: Path) -> list[str]:
+    """The files the proven candidate named."""
+    candidates = run_dir / "stages/s2/candidates.json"
+    proof = run_dir / "stages/s3/proof.json"
+    if not candidates.is_file() or not proof.is_file():
+        return []
+    proven = (json.loads(proof.read_text(encoding="utf-8")) or {}).get("candidate")
+    for case in json.loads(candidates.read_text(encoding="utf-8")).get("candidates") or []:
+        if case.get("id") == proven:
+            return list(case.get("where") or [])
+    return []
+
+
+def rediscovered(run_dir: Path, expect: list[str]) -> bool:
+    """Whether the run proved a defect in one of the files the fix touched."""
+    files = proven_files(run_dir)
+    return any(path in files for path in expect)
 
 
 def verdict_of(run_dir: Path) -> dict:
@@ -71,7 +107,7 @@ def verdict_of(run_dir: Path) -> dict:
 
 def summarise(rows: list[dict]) -> dict:
     total = len(rows)
-    rediscovered = sum(1 for row in rows if row["verdict"] == "proven")
+    rediscovered = sum(1 for row in rows if row.get("hit", row["verdict"] == "proven"))
     return {
         "cases": total,
         "rediscovered": rediscovered,
@@ -83,18 +119,28 @@ def summarise(rows: list[dict]) -> dict:
 
 def write_report(report: dict, *, json_path: str | Path = REPORT, page_path: str | Path = PAGE) -> dict:
     Path(json_path).write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    supplied = [row for row in report["rows"] if "expect" not in row]
+    rediscovery = [row for row in report["rows"] if "expect" in row]
     lines = [
         "# Eval bench",
         "",
         f"{report['rediscovered']} of {report['cases']} known defects were rediscovered "
         f"({report['rate']}).",
         "",
-        "| Case | Verdict | Exit on the pinned commit | Exit with the fix |",
-        "| --- | --- | --- | --- |",
+        f"Two kinds of case. A supplied case hands the tool the defect and the reproduction, "
+        f"so it measures the pipeline: {sum(1 for row in supplied if row['verdict'] == 'proven')} "
+        f"of {len(supplied)} proved. A rediscovery case hands it only the commit and the files the "
+        f"fix touched, so it measures whether the tool finds the defect at all: "
+        f"{sum(1 for row in rediscovery if row.get('hit'))} of {len(rediscovery)} found.",
+        "",
+        "| Case | Kind | Verdict | Exit on the pinned commit | Exit with the fix |",
+        "| --- | --- | --- | --- | --- |",
     ]
     for row in report["rows"]:
+        kind = "rediscovery" if "expect" in row else "supplied"
+        verdict = row["verdict"] if kind == "supplied" else ("found" if row.get("hit") else "missed")
         lines.append(
-            f"| {row['id']} | {row['verdict']} | {row.get('pinned_exit')} | {row.get('comparison_exit')} |"
+            f"| {row['id']} | {kind} | {verdict} | {row.get('pinned_exit')} | {row.get('comparison_exit')} |"
         )
     lines.append("")
     Path(page_path).write_text("\n".join(lines), encoding="utf-8")
