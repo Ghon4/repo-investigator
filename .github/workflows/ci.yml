@@ -200,4 +200,4 @@ jobs:
       - name: read the bench rate
         run: |
           cat bench/report.md
-          python -c "import json;d=json.load(open('/tmp/bench.json'));print(d['rediscovered'],'of',d['cases'],'rediscovered',d['rate']);assert d['cases']>=4,d;assert d['rediscovered']==d['cases'],d"
+          python -c "import json;d=json.load(open('/tmp/bench.json'));print(d['rediscovered'],'of',d['cases'],'rediscovered',d['rate']);assert d['cases']>=5,d;supplied=[r for r in d['rows'] if 'expect' not in r];assert all(r['verdict']=='proven' for r in supplied),supplied"

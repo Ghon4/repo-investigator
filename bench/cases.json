@@ -35,6 +35,16 @@
       "candidate": "tests/fixtures/document-chat-rag-import-candidate.json",
       "script": "tests/fixtures/document-chat-rag-import-repro.py",
       "marker": "DOCUMENT_CHAT_RAG_HEAVY_IMPORT"
+    },
+    {
+      "id": "rediscover-auths",
+      "repo": "Ghon4/mal-ledger",
+      "sha": "55f85ddea981",
+      "compare_sha": "94bd0c4e8948",
+      "expect": [
+        "lib/replay/runner.dart",
+        "lib/replay/report.dart"
+      ]
     }
   ]
 }
