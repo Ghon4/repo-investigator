@@ -1,49 +1,9 @@
 {
-  "cases": 5,
+  "cases": 1,
   "missed": 1,
-  "rate": 0.8,
-  "rediscovered": 4,
+  "rate": 0.0,
+  "rediscovered": 0,
   "rows": [
-    {
-      "comparison_exit": 0,
-      "exit": 0,
-      "id": "mal-ledger-auths",
-      "pinned_exit": 255,
-      "reason": null,
-      "repo": "Ghon4/mal-ledger",
-      "sha": "55f85ddea981",
-      "verdict": "proven"
-    },
-    {
-      "comparison_exit": 0,
-      "exit": 0,
-      "id": "mal-ledger-interest",
-      "pinned_exit": 255,
-      "reason": null,
-      "repo": "Ghon4/mal-ledger",
-      "sha": "1ca271b4c196",
-      "verdict": "proven"
-    },
-    {
-      "comparison_exit": 0,
-      "exit": 0,
-      "id": "mal-ledger-available",
-      "pinned_exit": 255,
-      "reason": null,
-      "repo": "Ghon4/mal-ledger",
-      "sha": "8089980dbfe4",
-      "verdict": "proven"
-    },
-    {
-      "comparison_exit": 0,
-      "exit": 0,
-      "id": "document-chat-rag-import",
-      "pinned_exit": 255,
-      "reason": null,
-      "repo": "Ghon4/document-chat-rag",
-      "sha": "13d164148683",
-      "verdict": "proven"
-    },
     {
       "comparison_exit": null,
       "exit": 1,
