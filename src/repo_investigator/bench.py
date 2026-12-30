@@ -1,0 +1,101 @@
+"""The eval bench: known defects, replayed through the proof stage.
+
+A bench of cases whose answers the tool already holds would prove nothing, so
+every case points at a commit before a fix that is already merged, and the run
+has to prove the defect from that commit alone.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+CASES = "bench/cases.json"
+REPORT = "bench/report.json"
+PAGE = "bench/report.md"
+REQUIRED = ("id", "repo", "sha", "candidate", "script", "marker")
+
+
+def load_cases(path: Path | str) -> list[dict]:
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    cases = data.get("cases") if isinstance(data, dict) else None
+    if not isinstance(cases, list):
+        raise ValueError(f"{path} holds no cases list")
+    seen: set[str] = set()
+    loaded: list[dict] = []
+    for case in cases:
+        missing = [key for key in REQUIRED if not case.get(key)]
+        if missing:
+            raise ValueError(f"a case is missing {', '.join(missing)}: {case}")
+        if case["id"] in seen:
+            raise ValueError(f"two cases share the id {case['id']}")
+        seen.add(case["id"])
+        loaded.append(case)
+    return loaded
+
+
+def argv_for(case: dict, runs_root: str) -> list[str]:
+    """The command that proves this case from its pinned commit."""
+    argv = [
+        "run", case["repo"],
+        "--runs", runs_root,
+        "--run-id", f"bench-{case['id']}",
+        "--sha", case["sha"],
+        "--stages", "s0,s3",
+        "--run-baseline",
+        "--candidate-file", case["candidate"],
+        "--script-file", case["script"],
+        "--marker", case["marker"],
+        "--execute",
+    ]
+    if case.get("compare_sha"):
+        argv.extend(["--compare-sha", case["compare_sha"]])
+    return argv
+
+
+def verdict_of(run_dir: Path) -> dict:
+    """What the proof stage recorded for one case."""
+    record = run_dir / "run.json"
+    if not record.is_file():
+        return {"verdict": "no_run", "reason": "the run wrote no record"}
+    data = json.loads(record.read_text(encoding="utf-8"))
+    stage = (data.get("stages") or {}).get("s3") or {}
+    checks = stage.get("checks") or {}
+    return {
+        "verdict": checks.get("verdict") or stage.get("status") or "unknown",
+        "pinned_exit": checks.get("pinned_exit"),
+        "comparison_exit": checks.get("comparison_exit"),
+        "reason": stage.get("reason"),
+    }
+
+
+def summarise(rows: list[dict]) -> dict:
+    total = len(rows)
+    rediscovered = sum(1 for row in rows if row["verdict"] == "proven")
+    return {
+        "cases": total,
+        "rediscovered": rediscovered,
+        "missed": total - rediscovered,
+        "rate": round(rediscovered / total, 3) if total else None,
+        "rows": rows,
+    }
+
+
+def write_report(report: dict, *, json_path: str | Path = REPORT, page_path: str | Path = PAGE) -> dict:
+    Path(json_path).write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    lines = [
+        "# Eval bench",
+        "",
+        f"{report['rediscovered']} of {report['cases']} known defects were rediscovered "
+        f"({report['rate']}).",
+        "",
+        "| Case | Verdict | Exit on the pinned commit | Exit with the fix |",
+        "| --- | --- | --- | --- |",
+    ]
+    for row in report["rows"]:
+        lines.append(
+            f"| {row['id']} | {row['verdict']} | {row.get('pinned_exit')} | {row.get('comparison_exit')} |"
+        )
+    lines.append("")
+    Path(page_path).write_text("\n".join(lines), encoding="utf-8")
+    return {"json": str(json_path), "page": str(page_path)}

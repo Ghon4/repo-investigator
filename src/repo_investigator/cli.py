@@ -23,7 +23,7 @@ DEFAULT_UNTIL = "s8"
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv and argv[0] not in ("run", "show", "--version", "-h", "--help"):
+    if argv and argv[0] not in ("run", "show", "bench", "--version", "-h", "--help"):
         argv = ["run", *argv]
     parser = _parser()
     args = parser.parse_args(argv)
@@ -31,6 +31,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "show":
             return _show(args)
+        if args.command == "bench":
+            return _bench(args)
         return _investigate(args)
     except InvestigatorError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -75,11 +77,40 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--case-dir", default="case", help="where case files are written")
     run.add_argument("--json", action="store_true", help="print a summary as JSON")
 
+    bench = sub.add_parser("bench", help="replay known defects through the proof stage")
+    bench.add_argument("--cases", default="bench/cases.json", help="the cases file")
+    bench.add_argument("--runs", default="runs/bench", help="where the case runs go")
+    bench.add_argument("--execute", action="store_true", help="run repository code (CI job container only)")
+    bench.add_argument("--json", action="store_true", help="print the report as JSON")
+
     show = sub.add_parser("show", help="print what a finished run holds")
     show.add_argument("run_id")
     show.add_argument("--runs", default=DEFAULT_RUNS)
     show.add_argument("--json", action="store_true")
     return parser
+
+
+def _bench(args) -> int:
+    from . import bench
+
+    cases = bench.load_cases(args.cases)
+    rows: list[dict] = []
+    import contextlib
+    import io
+
+    for case in cases:
+        runs_root = Path(args.runs)
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = _investigate(_parser().parse_args(bench.argv_for(case, str(runs_root))))
+        verdict = bench.verdict_of(runs_root / f"bench-{case['id']}")
+        rows.append({"id": case["id"], "repo": case["repo"], "sha": case["sha"], "exit": code, **verdict})
+    report = bench.summarise(rows)
+    bench.write_report(report)
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        print(f"{report['rediscovered']} of {report['cases']} known defects rediscovered ({report['rate']})")
+    return 0 if report["missed"] == 0 else 1
 
 
 def _investigate(args) -> int:
