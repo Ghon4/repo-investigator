@@ -47,7 +47,6 @@ def argv_for(case: dict, runs_root: str) -> list[str]:
         "--script-file", case["script"],
         "--marker", case["marker"],
         "--execute",
-        "--json",
     ]
     if case.get("compare_sha"):
         argv.extend(["--compare-sha", case["compare_sha"]])

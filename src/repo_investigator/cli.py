@@ -95,9 +95,13 @@ def _bench(args) -> int:
 
     cases = bench.load_cases(args.cases)
     rows: list[dict] = []
+    import contextlib
+    import io
+
     for case in cases:
         runs_root = Path(args.runs)
-        code = _investigate(_parser().parse_args(bench.argv_for(case, str(runs_root))))
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = _investigate(_parser().parse_args(bench.argv_for(case, str(runs_root))))
         verdict = bench.verdict_of(runs_root / f"bench-{case['id']}")
         rows.append({"id": case["id"], "repo": case["repo"], "sha": case["sha"], "exit": code, **verdict})
     report = bench.summarise(rows)
