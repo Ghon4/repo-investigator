@@ -262,3 +262,69 @@ def test_the_stage_drops_duplicates_before_counting(tmp_path: Path):
     ctx.model = FakeModel({"s2": payload})
     outcome = s2_pick.run(ctx)
     assert outcome.checks["candidates"] == 1
+
+
+def test_a_failing_test_names_its_own_file_not_its_description():
+    from repo_investigator.candidates import from_failing_test
+
+    candidate = from_failing_test(
+        {"test": "Auth-B depends on the path", "suite": "test/auth_b_test.dart"}, 0
+    )
+    assert candidate is not None
+    assert candidate.where == ["test/auth_b_test.dart"]
+
+
+def test_a_failing_test_with_no_file_and_no_path_is_dropped():
+    from repo_investigator.candidates import from_failing_test
+
+    assert from_failing_test({"test": "something went wrong", "error": ""}, 0) is None
+
+
+def test_the_contradiction_pass_is_given_code_and_not_only_names(tmp_path):
+    from pathlib import Path
+
+    from repo_investigator.candidates import _source_excerpts
+
+    root = Path(tmp_path)
+    (root / "lib").mkdir()
+    (root / "lib" / "ledger.dart").write_text("int available() => 0;\n" * 3, encoding="utf-8")
+    static = {"modules": [{"name": "ledger", "path": "lib/ledger.dart", "lines": 3},
+                          {"name": "x", "path": "test/x_test.dart", "lines": 99}]}
+    excerpts = _source_excerpts(root, static, "the ledger promises available", [])
+    assert "--- lib/ledger.dart ---" in excerpts
+    assert "int available() => 0;" in excerpts
+    assert "test/x_test.dart" not in excerpts
+
+
+def test_a_failing_test_can_clear_the_bar_because_it_is_its_own_entry_point():
+    from repo_investigator.candidates import Candidate, check_bar
+
+    static = {
+        "modules": [{"name": "ledger", "path": "lib/ledger.dart"}],
+        "symbols": [],
+        "reachable_modules": ["ledger"],
+        "tests_to_code": {"ledger": ["test/ledger_test.dart"]},
+    }
+    candidate = Candidate(
+        id="failing-test-0", source="failing-test", title="A test already fails",
+        summary="The suite reports a failure on the pinned commit.",
+        where=["test/ledger_test.dart"], symbols=[], correct="The assertion holds.",
+        proof="Run `dart test test/ledger_test.dart` and read the failure.",
+        failing_test="a fails", est_lines=10, est_files=1, behaviour="module-visible",
+    )
+    bar = check_bar(candidate, static, {})
+    assert bar["paths_exist"]["ok"] is True
+    assert bar["reachable"]["ok"] is True
+    assert bar["fast_repro"]["ok"] is True
+
+
+def test_a_test_that_is_meant_to_fail_is_not_a_defect():
+    from repo_investigator.candidates import from_failing_test
+
+    assert from_failing_test(
+        {"test": "INTENTIONAL FAIL: Auth-B depends on the path",
+         "suite": "test/intentional_fail_auth_b_path_dependent_test.dart"}, 0
+    ) is None
+    assert from_failing_test(
+        {"test": "a real failure", "suite": "test/ledger_test.dart"}, 0
+    ) is not None

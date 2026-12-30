@@ -38,8 +38,17 @@ def run(ctx: Context) -> StageOutcome:
     collected.extend(issue_candidates)
 
     if failures:
-        collected.extend(from_failing_test(item, index) for index, item in enumerate(failures[:3]))
-        notes["failing_tests"] = {"status": "ran", "found": len(failures)}
+        from_failures = [
+            candidate
+            for candidate in (from_failing_test(item, index) for index, item in enumerate(failures[:3]))
+            if candidate is not None
+        ]
+        collected.extend(from_failures)
+        notes["failing_tests"] = {
+            "status": "ran",
+            "found": len(failures),
+            "usable": len(from_failures),
+        }
     else:
         notes["failing_tests"] = {
             "status": "skipped",

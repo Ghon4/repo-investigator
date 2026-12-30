@@ -51,6 +51,7 @@ def parse_events(text: str) -> dict:
 
     names: dict[int, str] = {}
     suites: dict[int, str] = {}
+    test_suite: dict[int, str] = {}
     counts = {"passed": 0, "failed": 0, "skipped": 0, "errors": 0}
     failed: list[dict] = []
     success: bool | None = None
@@ -63,10 +64,15 @@ def parse_events(text: str) -> dict:
         elif kind == "testStart":
             test = event.get("test") or {}
             names[test.get("id")] = test.get("name") or ""
+            test_suite[test.get("id")] = suites.get(test.get("suiteID"), "")
         elif kind == "error":
             test_id = event.get("testID")
             if test_id in names:
-                failed.append({"test": names[test_id], "error": str(event.get("error"))[:200]})
+                failed.append({
+                    "test": names[test_id],
+                    "suite": test_suite.get(test_id, ""),
+                    "error": str(event.get("error"))[:200],
+                })
         elif kind == "testDone":
             if event.get("hidden"):
                 continue
@@ -75,14 +81,15 @@ def parse_events(text: str) -> dict:
                 continue
             result = event.get("result")
             name = names.get(event.get("testID"), "")
+            suite = test_suite.get(event.get("testID"), "")
             if result == "success":
                 counts["passed"] += 1
             elif result == "failure":
                 counts["failed"] += 1
-                failed.append({"test": name, "error": ""})
+                failed.append({"test": name, "suite": suite, "error": ""})
             else:
                 counts["errors"] += 1
-                failed.append({"test": name, "error": str(result)})
+                failed.append({"test": name, "suite": suite, "error": str(result)})
         elif kind == "done":
             success = bool(event.get("success"))
 

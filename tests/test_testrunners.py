@@ -59,3 +59,18 @@ def test_a_pytest_summary_is_read():
     parsed = testrunners.parse_pytest_summary("48 passed, 2 skipped in 1.20s")
     assert parsed["counts"]["passed"] == 48
     assert parsed["counts"]["skipped"] == 2
+
+
+def test_a_failing_test_keeps_the_file_it_came_from():
+    from repo_investigator.testrunners import parse_events
+
+    stream = "\n".join([
+        '{"type":"suite","suite":{"id":1,"path":"test/a_test.dart"}}',
+        '{"type":"testStart","test":{"id":2,"name":"a fails","suiteID":1}}',
+        '{"type":"error","testID":2,"error":"boom"}',
+        '{"type":"testDone","testID":2,"result":"failure","hidden":false,"skipped":false}',
+        '{"type":"done","success":false}',
+    ])
+    parsed = parse_events(stream)
+    assert parsed["failed"][0]["suite"] == "test/a_test.dart"
+    assert parsed["failed"][0]["test"] == "a fails"

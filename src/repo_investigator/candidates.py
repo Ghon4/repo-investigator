@@ -165,9 +165,18 @@ def from_contradiction(data: dict, index: int) -> Candidate:
     )
 
 
-def from_failing_test(test: dict, index: int) -> Candidate:
+def from_failing_test(test: dict, index: int) -> Candidate | None:
+    """A failing test names a file; the test's own description is not a path."""
     node = test.get("test") or test.get("node_id") or ""
-    path = node.split("::")[0] if "::" in node else node.split(" ")[0]
+    path = (test.get("suite") or "").strip()
+    if not path:
+        path = node.split("::")[0] if "::" in node else node.split(" ")[0]
+    if not path or not ("/" in path or path.endswith((".dart", ".py"))):
+        return None
+    # a repository may keep a test that is meant to fail; that is not a defect
+    marked = f"{node} {path}".lower()
+    if any(word in marked for word in ("intentional", "xfail", "expected_fail", "expected fail")):
+        return None
     return Candidate(
         id=f"failing-test-{index}",
         source="failing-test",
@@ -179,7 +188,7 @@ def from_failing_test(test: dict, index: int) -> Candidate:
         where=[path] if path else [],
         symbols=[],
         correct="The assertion in that test holds.",
-        proof=f"Run the suite and read the failure of {node}.",
+        proof=f"Run `dart test {path}` (or the repository's test command on it) and read the failure of {node}.",
         failing_test=node,
         est_lines=20,
         est_files=2,
@@ -190,7 +199,13 @@ def from_failing_test(test: dict, index: int) -> Candidate:
 
 def check_bar(candidate: Candidate, static: dict, repo_json: dict) -> dict:
     """Every rule has to hold. Each one records why it did or did not."""
+    test_paths = {
+        path
+        for paths in (static.get("tests_to_code") or {}).values()
+        for path in (paths or [])
+    }
     known_paths = {module["path"] for module in static.get("modules", []) if module.get("path")}
+    known_paths |= test_paths
     known_symbols = {symbol["name"] for symbol in static.get("symbols", [])}
     known_symbols |= {symbol["qualname"] for symbol in static.get("symbols", [])}
     reachable = set(static.get("reachable_modules") or [])
@@ -240,6 +255,9 @@ def check_bar(candidate: Candidate, static: dict, repo_json: dict) -> dict:
         module in reachable or module in tested or module.rsplit(".", 1)[0] in reachable
         for module in modules
     )
+    if not reachable_ok and any(path in test_paths for path in named):
+        # a failing test is its own entry point: it runs, and that is what shows the defect
+        reachable_ok = True
     rule(
         "reachable",
         reachable_ok,
@@ -305,11 +323,13 @@ def find_contradictions(model, static: dict, repo_json: dict, root) -> tuple[lis
     if not readme:
         return [], {"status": "skipped", "reason": "no README to compare against"}
     docstrings = static.get("docstrings") or []
+    excerpts = _source_excerpts(root, static, readme, docstrings)
     user = (
         f"Repository: {repo_json.get('repo')}\n\n"
         "Docstrings first: these are the concrete promises, each one attached to the code that makes it.\n"
         f"{json.dumps(docstrings[:40], indent=1)}\n\n"
         f"README (head):\n{readme}\n\n"
+        f"The code behind the promises, as it is written:\n{excerpts}\n\n"
         f"Module index:\n{_module_index(static)}\n\n"
         f"Symbol index (a sample):\n{_symbol_index(static)}"
     )
@@ -326,6 +346,53 @@ def find_contradictions(model, static: dict, repo_json: dict, root) -> tuple[lis
         "found": len(candidates),
         "usage": reply.usage.to_dict(),
     }
+
+
+def _source_excerpts(root, static: dict, readme: str, docstrings: list, *, modules: int = 6,
+                     lines: int = 40) -> str:
+    """The source of the modules the promises talk about, not only their names.
+
+    A promise can only be checked against code, so the modules named in the
+    README or in a docstring are read out, and if nothing is named the largest
+    non-test modules are, which is where behaviour lives.
+    """
+    from pathlib import Path
+
+    candidates: list[str] = []
+    mentioned = f"{readme}\n" + "\n".join(str(doc) for doc in docstrings[:40])
+    for module in static.get("modules", []):
+        path = module.get("path") or ""
+        name = module.get("name") or ""
+        if not path or not path.endswith((".dart", ".py")) or "test" in Path(path).parts:
+            continue
+        if name and name in mentioned:
+            candidates.append(path)
+    if len(candidates) < modules:
+        ranked = sorted(
+            (
+                module
+                for module in static.get("modules", [])
+                if (module.get("path") or "").endswith((".dart", ".py"))
+                and "test" not in Path(module.get("path") or "").parts
+            ),
+            key=lambda module: module.get("lines") or 0,
+            reverse=True,
+        )
+        for module in ranked:
+            path = module.get("path") or ""
+            if path and path not in candidates:
+                candidates.append(path)
+            if len(candidates) >= modules:
+                break
+    chunks = []
+    for path in candidates[:modules]:
+        try:
+            text = (Path(root) / path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        head = "\n".join(text.splitlines()[:lines])
+        chunks.append(f"--- {path} ---\n{head}")
+    return "\n\n".join(chunks) or "none read"
 
 
 def _module_index(static: dict) -> str:
