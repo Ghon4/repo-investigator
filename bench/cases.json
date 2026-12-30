@@ -1,0 +1,40 @@
+{
+  "cases": [
+    {
+      "id": "mal-ledger-auths",
+      "repo": "Ghon4/mal-ledger",
+      "sha": "55f85ddea981",
+      "compare_sha": "94bd0c4e8948",
+      "candidate": "tests/fixtures/mal-ledger-auths.json",
+      "script": "tests/fixtures/mal-ledger-repro.dart",
+      "marker": "MAL_LEDGER_AUTH_SUMMARY_BUG"
+    },
+    {
+      "id": "mal-ledger-interest",
+      "repo": "Ghon4/mal-ledger",
+      "sha": "1ca271b4c196",
+      "compare_sha": "eff6d2354b43",
+      "candidate": "tests/fixtures/mal-ledger-interest-candidate.json",
+      "script": "tests/fixtures/mal-ledger-interest-repro.dart",
+      "marker": "MAL_LEDGER_DAY6_INTEREST_BUG"
+    },
+    {
+      "id": "mal-ledger-available",
+      "repo": "Ghon4/mal-ledger",
+      "sha": "8089980dbfe4",
+      "compare_sha": "0e1c67b",
+      "candidate": "tests/fixtures/mal-ledger-available-candidate.json",
+      "script": "tests/fixtures/mal-ledger-available-repro.dart",
+      "marker": "MAL_LEDGER_AVAILABLE_IGNORES_HOLDS"
+    },
+    {
+      "id": "document-chat-rag-import",
+      "repo": "Ghon4/document-chat-rag",
+      "sha": "13d164148683",
+      "compare_sha": "9de9bace9729",
+      "candidate": "tests/fixtures/document-chat-rag-import-candidate.json",
+      "script": "tests/fixtures/document-chat-rag-import-repro.py",
+      "marker": "DOCUMENT_CHAT_RAG_HEAVY_IMPORT"
+    }
+  ]
+}

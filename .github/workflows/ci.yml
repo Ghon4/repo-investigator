@@ -190,3 +190,14 @@ jobs:
           python -c "import json;d=json.load(open('/tmp/available.json'));p=d['stages']['s3']['checks'];print(p);assert p['verdict']=='proven',p;assert p['pinned_exit']==255,p;assert p['comparison_exit']==0,p;assert p['compared_with'].startswith('fix:'),p"
           python -c "import json;d=json.load(open('/tmp/available.json'));c=d['stages']['s6']['checks'];print(c);assert c['red_test']=='passed',c;assert c['suite_comparison']=='clean',c;assert c['new_failures']==0,c;assert c['cap_ok'] is True,c;assert 0<c['changed_lines']<=40,c"
           python -c "import json;d=json.load(open('/tmp/available.json'));q=d['stages']['s8']['checks'];print(q);assert q['runs']>=1,q"
+
+      - name: the eval bench
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          uv run investigate bench --runs runs/bench --execute --json | tee /tmp/bench.json
+      - name: read the bench rate
+        run: |
+          cat bench/report.md
+          python -c "import json;d=json.load(open('/tmp/bench.json'));print(d['rediscovered'],'of',d['cases'],'rediscovered',d['rate']);assert d['cases']>=4,d;assert d['rediscovered']==d['cases'],d"
