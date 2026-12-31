@@ -111,7 +111,8 @@ def _bench(args) -> int:
             row["hit"] = verdict.get("verdict") == "proven" and bench.rediscovered(run_dir, case["expect"])
         rows.append(row)
     report = bench.summarise(rows)
-    bench.write_report(report)
+    whole = {case["id"] for case in bench.load_cases(bench.CASES)}
+    bench.write_report(report, complete={row["id"] for row in rows} == whole)
     if args.json:
         print(json.dumps(report, indent=2, sort_keys=True))
     else:

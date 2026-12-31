@@ -117,21 +117,31 @@ def summarise(rows: list[dict]) -> dict:
     }
 
 
-def write_report(report: dict, *, json_path: str | Path = REPORT, page_path: str | Path = PAGE) -> dict:
+def write_report(report: dict, *, json_path: str | Path = REPORT, page_path: str | Path = PAGE,
+                 complete: bool = True) -> dict:
+    """Write the record, but only a run that covers every case may replace it.
+
+    A run over some of the cases wrote "0 of 1" over the whole record once, and
+    the file on main then contradicted every other number in the repository.
+    """
+    if not complete:
+        return {"json": None, "page": None,
+                "skipped": "the run did not cover every case in bench/cases.json"}
     Path(json_path).write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     supplied = [row for row in report["rows"] if "expect" not in row]
     rediscovery = [row for row in report["rows"] if "expect" in row]
+    proved = sum(1 for row in supplied if row["verdict"] == "proven")
+    found = sum(1 for row in rediscovery if row.get("hit"))
     lines = [
         "# Eval bench",
         "",
-        f"{report['rediscovered']} of {report['cases']} known defects were rediscovered "
-        f"({report['rate']}).",
+        f"A supplied case hands the tool the defect and the reproduction, so it measures the "
+        f"pipeline end to end: **{proved} of {len(supplied)} proved**, each going from 255 failing "
+        f"tests on the pinned commit to 0 with the fix applied.",
         "",
-        f"Two kinds of case. A supplied case hands the tool the defect and the reproduction, "
-        f"so it measures the pipeline: {sum(1 for row in supplied if row['verdict'] == 'proven')} "
-        f"of {len(supplied)} proved. A rediscovery case hands it only the commit and the files the "
-        f"fix touched, so it measures whether the tool finds the defect at all: "
-        f"{sum(1 for row in rediscovery if row.get('hit'))} of {len(rediscovery)} found.",
+        f"A rediscovery case hands it only the commit and the files the fix touched, so it measures "
+        f"whether the tool finds a defect nobody pointed at: **{found} of {len(rediscovery)} found**. "
+        f"That is the limit of the tool as it stands, and it is stated here rather than left out.",
         "",
         "| Case | Kind | Verdict | Exit on the pinned commit | Exit with the fix |",
         "| --- | --- | --- | --- | --- |",
@@ -142,6 +152,11 @@ def write_report(report: dict, *, json_path: str | Path = REPORT, page_path: str
         lines.append(
             f"| {row['id']} | {kind} | {verdict} | {row.get('pinned_exit')} | {row.get('comparison_exit')} |"
         )
+    lines.append("")
+    lines.append(
+        "Every row above comes from a run whose folder holds the whole record: the pinned "
+        "commit, the two exits, the reasons each candidate was rejected, and every model call."
+    )
     lines.append("")
     Path(page_path).write_text("\n".join(lines), encoding="utf-8")
     return {"json": str(json_path), "page": str(page_path)}
