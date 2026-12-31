@@ -3,15 +3,33 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 
 from ..errors import ModelError, QuotaError
 from .base import Message, Reply, Usage
 
 GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai"
 GROQ_BASE = "https://api.groq.com/openai/v1"
+
+_RETRY_HINT = re.compile(r"retry in ([0-9]+(?:\.[0-9]+)?)s", re.IGNORECASE)
+
+
+def retry_after(detail: str, headers) -> float:
+    """How long the provider asked us to wait before the next attempt."""
+    header = (headers or {}).get("Retry-After")
+    if header:
+        try:
+            return max(1.0, float(header))
+        except (TypeError, ValueError):
+            pass
+    match = _RETRY_HINT.search(detail or "")
+    if match:
+        return max(1.0, float(match.group(1)))
+    return 60.0
 
 
 class OpenAICompatProvider:
@@ -22,12 +40,16 @@ class OpenAICompatProvider:
         api_key: str,
         model: str,
         timeout: int = 120,
+        quota_retries: int = 2,
+        sleep: Callable[[float], None] | None = None,
     ) -> None:
         self.name = name
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
         self.timeout = timeout
+        self.quota_retries = quota_retries
+        self._sleep = sleep or time.sleep
 
     @property
     def provider_label(self) -> str:
@@ -67,6 +89,9 @@ class OpenAICompatProvider:
             except urllib.error.HTTPError as exc:
                 detail = _detail(exc)
                 if exc.code == 429 or "quota" in detail.lower() or "rate limit" in detail.lower():
+                    if attempt <= self.quota_retries:
+                        self._sleep(retry_after(detail, exc.headers))
+                        continue
                     raise QuotaError(f"HTTP {exc.code}: {detail}") from exc
                 if exc.code >= 500 and attempt < 3:
                     time.sleep(2 * attempt)
@@ -104,12 +129,12 @@ def _detail(exc: urllib.error.HTTPError) -> str:
     try:
         payload = json.loads(raw)
     except json.JSONDecodeError:
-        return raw[:300]
+        return raw[:600]
     if isinstance(payload, list):
         payload = payload[0] if payload else {}
     if not isinstance(payload, dict):
-        return str(payload)[:300]
+        return str(payload)[:600]
     error = payload.get("error")
     if isinstance(error, dict):
-        return str(error.get("message") or raw)[:300]
-    return str(error or raw)[:300]
+        return str(error.get("message") or raw)[:600]
+    return str(error or raw)[:600]
