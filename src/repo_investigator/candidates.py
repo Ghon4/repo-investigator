@@ -156,6 +156,45 @@ PROMISE_SYSTEM = (
 )
 
 
+DISAGREEMENT_SCHEMA = {
+    "type": "object",
+    "required": ["module", "found", "why"],
+    "properties": {
+        "module": {"type": "string"},
+        "found": {"type": "boolean"},
+        "why": {"type": "string", "minLength": 10},
+        "candidate": {
+            "type": ["object", "null"],
+            "required": ["title", "summary", "where", "symbols", "correct", "proof",
+                         "est_lines", "est_files", "behaviour"],
+            "properties": {
+                "title": {"type": "string"},
+                "summary": {"type": "string", "minLength": 30},
+                "where": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+                "symbols": {"type": "array", "items": {"type": "string"}},
+                "correct": {"type": "string", "minLength": 20},
+                "proof": {"type": "string", "minLength": 20},
+                "est_lines": {"type": "integer", "minimum": 1, "maximum": 500},
+                "est_files": {"type": "integer", "minimum": 1, "maximum": 20},
+                "behaviour": {"type": "string", "enum": ["user-visible", "module-visible", "internal", "style"]},
+            },
+        },
+    },
+}
+
+DISAGREEMENT_SYSTEM = (
+    "You are reading one module of a repository and looking for a single defect of one kind: two "
+    "paths that should agree and do not. The value computed twice by different routes; the guard "
+    "applied on one path and not on its sibling; the derived quantity that disagrees with the thing "
+    "it derives from; the same rule implemented twice with different edge cases. Point at both "
+    "places in this code by name. Report nothing you cannot show in the code given: no style, no "
+    "missing feature, no guess about another file. If the module keeps its own rules, say found "
+    "false and why. If it does not, fill candidate with what disagrees, the files and symbols to "
+    "change, the behaviour that should hold, how to reproduce it with one command in under a "
+    "minute, and the size of the smallest fix."
+)
+
+
 @dataclass
 class Candidate:
     id: str
@@ -423,6 +462,51 @@ def find_contradictions(model, static: dict, repo_json: dict, root, *, limit: in
     }
 
 
+def find_disagreements(model, static: dict, repo_json: dict, root, *, limit: int = 4) -> tuple[list[Candidate], dict]:
+    """Read the modules and look for two paths that should agree and do not.
+
+    This is the source for a defect that no issue reports, no test catches and
+    no document promises against: the code contradicting itself.
+    """
+    from pathlib import Path
+
+    readme = _read_head(root, ("README.md", "README.rst", "README.txt"), 40)
+    excerpts = _excerpt_map(root, static, readme, static.get("docstrings") or [],
+                            modules=limit, lines=200, rank="symbols")
+    if not excerpts:
+        return [], {"status": "skipped", "reason": "no source to read"}
+    candidates: list[Candidate] = []
+    checked = 0
+    usage = {"prompt_tokens": 0, "completion_tokens": 0}
+    for path, body in excerpts.items():
+        symbols = [
+            f"- {symbol.get('qualname')} ({symbol.get('kind')}) at line {symbol.get('line')}"
+            for symbol in static.get("symbols", [])
+            if symbol.get("path") == path
+        ]
+        user = (
+            f"Repository: {repo_json.get('repo')}\n\n"
+            f"Module: {path}\n\n{body}\n\n"
+            f"Its symbols:\n" + ("\n".join(symbols) if symbols else "none indexed")
+        )
+        data, reply = model.complete_json("s2", DISAGREEMENT_SYSTEM, user, DISAGREEMENT_SCHEMA)
+        checked += 1
+        for key in usage:
+            usage[key] += int((reply.usage.to_dict() or {}).get(key) or 0)
+        found = data.get("candidate")
+        if data.get("found") and isinstance(found, dict) and found.get("where"):
+            candidate = from_contradiction({**found, "promise": data.get("why") or ""}, len(candidates) + 1)
+            candidate.source = "disagreement"
+            candidate.id = f"disagreement-{len(candidates) + 1}"
+            candidates.append(candidate)
+    return candidates, {
+        "status": "ran" if checked else "skipped",
+        "modules_read": checked,
+        "found": len(candidates),
+        "usage": usage,
+    }
+
+
 def _promises(static: dict, readme: str) -> list[dict]:
     """The concrete promises a reader would hold the code to, most checkable first.
 
@@ -447,25 +531,40 @@ def _promises(static: dict, readme: str) -> list[dict]:
 
 
 def _excerpt_map(root, static: dict, readme: str, docstrings: list, *, modules: int = 6,
-                  lines: int = 60) -> dict[str, str]:
-    """Source of the modules worth reading, keyed by path."""
+                  lines: int = 60, rank: str = "mentions") -> dict[str, str]:
+    """Source of the modules worth reading, keyed by path.
+
+    With rank="symbols" the modules that define the most behaviour come first,
+    which is what a search for two paths that should agree needs; a barrel file
+    that only re-exports is worth nothing there however often the README names it.
+    """
     from pathlib import Path
 
+    symbol_count: dict[str, int] = {}
+    for symbol in static.get("symbols", []):
+        path = symbol.get("path") or ""
+        if path:
+            symbol_count[path] = symbol_count.get(path, 0) + 1
     mentioned = f"{readme}\n" + "\n".join(str(doc) for doc in docstrings[:40])
     chosen: list[str] = []
-    for module in static.get("modules", []):
-        path = module.get("path") or ""
-        name = module.get("name") or ""
-        if not path or not path.endswith((".dart", ".py")) or "test" in Path(path).parts:
-            continue
-        if name and name in mentioned:
-            chosen.append(path)
+    if rank == "mentions":
+        for module in static.get("modules", []):
+            path = module.get("path") or ""
+            name = module.get("name") or ""
+            if not path or not path.endswith((".dart", ".py")) or "test" in Path(path).parts:
+                continue
+            if name and name in mentioned:
+                chosen.append(path)
     if len(chosen) < modules:
         ranked = sorted(
             (module for module in static.get("modules", [])
              if (module.get("path") or "").endswith((".dart", ".py"))
-             and "test" not in Path(module.get("path") or "").parts),
-            key=lambda module: module.get("lines") or 0,
+             and "test" not in Path(module.get("path") or "").parts
+             and (rank != "symbols" or symbol_count.get(module.get("path") or "", 0) > 0)),
+            key=lambda module: (
+                symbol_count.get(module.get("path") or "", 0) if rank == "symbols" else 0,
+                module.get("lines") or 0,
+            ),
             reverse=True,
         )
         for module in ranked:

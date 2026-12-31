@@ -348,3 +348,43 @@ def test_a_test_that_is_meant_to_fail_is_not_a_defect():
     assert from_failing_test(
         {"test": "a real failure", "suite": "test/ledger_test.dart"}, 0
     ) is not None
+
+
+def test_a_module_that_contradicts_itself_becomes_a_candidate(tmp_path: Path):
+    from repo_investigator.candidates import find_disagreements
+
+    (tmp_path / "src" / "pkg").mkdir(parents=True)
+    (tmp_path / "src" / "pkg" / "core.py").write_text(
+        "def closing(rows):\n    return sum(rows)\n\ndef available(rows):\n    return sum(rows)\n",
+        encoding="utf-8",
+    )
+    payload = {
+        "module": "src/pkg/core.py",
+        "found": True,
+        "why": "available sums every row while closing sums only settled rows",
+        "candidate": {
+            "title": "available counts rows closing leaves out",
+            "summary": "available sums every row where closing sums only the settled ones.",
+            "where": ["src/pkg/core.py"], "symbols": ["available"], "correct": "available matches closing.",
+            "proof": "uv run python -c 'from pkg.core import available; available([])'",
+            "est_lines": 4, "est_files": 1, "behaviour": "module-visible",
+        },
+    }
+    model = FakeModel({"s2": payload})
+    candidates, note = find_disagreements(model, STATIC, REPO, tmp_path)
+    assert note["modules_read"] >= 1
+    assert note["found"] == 1
+    assert candidates[0].source == "disagreement"
+    assert candidates[0].id == "disagreement-1"
+
+
+def test_a_module_that_keeps_its_rules_makes_no_candidate(tmp_path: Path):
+    from repo_investigator.candidates import find_disagreements
+
+    (tmp_path / "src" / "pkg").mkdir(parents=True)
+    (tmp_path / "src" / "pkg" / "core.py").write_text("def answer():\n    return 42\n", encoding="utf-8")
+    model = FakeModel({"s2": {"module": "src/pkg/core.py", "found": False, "why": "one path, one rule",
+                              "candidate": None}})
+    candidates, note = find_disagreements(model, STATIC, REPO, tmp_path)
+    assert candidates == []
+    assert note["found"] == 0
