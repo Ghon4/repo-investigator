@@ -265,7 +265,7 @@ class Model:
         last_problems: list[str] = []
         last_reply: Reply | None = None
         for attempt in range(max_repairs + 1):
-            reply = self.complete(stage, messages, json_mode=True, temperature=0.0)
+            reply = self._ask_for_json(stage, messages)
             last_reply = reply
             data, parse_error = _loads(reply.text)
             if parse_error is None:
@@ -288,6 +288,21 @@ class Model:
         raise ModelError(
             "structured answer failed validation: " + "; ".join(last_problems[:5])
         )
+
+    def _ask_for_json(self, stage: str, messages: list[Message]) -> Reply:
+        """Ask in JSON mode, and ask in prose when the provider refuses that.
+
+        A provider can refuse a structured request for reasons that have nothing
+        to do with the question: Gemini answers 503 to some payloads in
+        json_object mode and takes the same payload as prose. The answer is
+        parsed out of the prose rather than stopping the run.
+        """
+        try:
+            return self.complete(stage, messages, json_mode=True, temperature=0.0)
+        except QuotaError:
+            raise
+        except ModelError:
+            return self.complete(stage, messages, json_mode=False, temperature=0.0)
 
     def _record(
         self,
@@ -328,14 +343,44 @@ class Model:
 
 def _loads(text: str) -> tuple[dict, str | None]:
     stripped = (text or "").strip()
-    if stripped.startswith("```"):
-        stripped = stripped.split("\n", 1)[-1]
-        if stripped.rstrip().endswith("```"):
-            stripped = stripped.rstrip()[:-3]
-    try:
-        data = json.loads(stripped)
-    except json.JSONDecodeError as exc:
-        return {}, f"not valid JSON: {exc}"
-    if not isinstance(data, dict):
-        return {}, "the answer is not a JSON object"
-    return data, None
+    candidates = [stripped]
+    unfenced = _unfenced(stripped)
+    if unfenced and unfenced not in candidates:
+        candidates.append(unfenced)
+    braced = _braced(stripped)
+    if braced and braced not in candidates:
+        candidates.append(braced)
+    problem = "not valid JSON"
+    for candidate in candidates:
+        try:
+            data = json.loads(candidate)
+        except json.JSONDecodeError as exc:
+            problem = f"not valid JSON: {exc}"
+            continue
+        if not isinstance(data, dict):
+            return {}, "the answer is not a JSON object"
+        return data, None
+    return {}, problem
+
+
+def _unfenced(text: str) -> str | None:
+    """The body of a fenced block, with or without the tag on its own line."""
+    start = text.find("```")
+    if start == -1:
+        return None
+    rest = text[start + 3 :]
+    if rest[:4].lower().startswith("json"):
+        rest = rest[4:]
+    end = rest.find("```")
+    if end != -1:
+        rest = rest[:end]
+    return rest.strip()
+
+
+def _braced(text: str) -> str | None:
+    """The outermost object in a reply that wrapped it in prose or a fence."""
+    start = text.find("{")
+    end = text.rfind("}")
+    if start == -1 or end <= start:
+        return None
+    return text[start : end + 1]

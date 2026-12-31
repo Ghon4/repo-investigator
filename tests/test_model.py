@@ -3,7 +3,7 @@ import json
 import pytest
 
 from repo_investigator.budget import Budget
-from repo_investigator.errors import QuotaError, ReplayDiverged
+from repo_investigator.errors import ModelError, QuotaError, ReplayDiverged
 from repo_investigator.model.base import Message, Model, Reply, ReplayLog, Usage, request_hash
 
 
@@ -185,3 +185,42 @@ def test_a_rate_limit_that_does_not_clear_stops_with_quota(monkeypatch):
         provider.complete([Message("user", "hi")], temperature=0, json_mode=False)
 
     assert waits == [1.0, 1.0]
+
+
+class _RefusesJsonMode:
+    """A provider that refuses a structured request and takes the same prose."""
+
+    name = "picky"
+    provider_label = "picky:model"
+
+    def __init__(self, text: str):
+        self.text = text
+        self.model = "model"
+        self.modes: list[bool] = []
+
+    def complete(self, messages, *, temperature, json_mode):
+        self.modes.append(json_mode)
+        if json_mode:
+            raise ModelError("HTTP 503: this model is experiencing high demand")
+        return Reply(text=self.text, provider=self.name, model=self.model,
+                     usage=Usage(prompt_tokens=10, completion_tokens=5))
+
+
+def test_a_refused_json_mode_is_asked_again_in_prose():
+    provider = _RefusesJsonMode('```json {"purpose": "a ledger"}\n```')
+    model = Model([provider], sink=lambda entry: None, budget=Budget())
+
+    data, reply = model.complete_json("s1", "system", "user", {"purpose": "str"})
+
+    assert data == {"purpose": "a ledger"}
+    assert provider.modes == [True, False]
+    assert reply.provider == "picky"
+
+
+def test_an_answer_wrapped_in_prose_is_still_read():
+    provider = _RefusesJsonMode('Here it is:\n```json {"purpose": "a ledger"}```\nHope that helps.')
+    model = Model([provider], sink=lambda entry: None, budget=Budget())
+
+    data, _ = model.complete_json("s1", "system", "user", {"purpose": "str"})
+
+    assert data == {"purpose": "a ledger"}
