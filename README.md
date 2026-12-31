@@ -8,7 +8,7 @@ One of them went outside my own repositories: [very_good_cli #1858](https://gith
 
 **What it cannot do yet.** Find a defect nobody pointed at. The bench has three cases that hand it only a commit and the files the fix touched, and it finds 0 of 3. The file holding each defect was read, with the modules that call it, and it still did not name the defect. So the tool is a proving machine, not a detector, and the difference is the whole distance between what it does and what I wanted it to do. That is stated in [bench/report.md](bench/report.md) too, not only here.
 
-The order everything else follows is in [docs/plan.md](docs/plan.md).
+The case study, with the numbers and the limit on one page, is [Repo investigator](https://ghon4.github.io/ai-projects/work/repo-investigator/). The order everything else follows is in [docs/plan.md](docs/plan.md).
 
 ## Running it
 
