@@ -136,8 +136,8 @@ def write_report(report: dict, *, json_path: str | Path = REPORT, page_path: str
         "# Eval bench",
         "",
         f"A supplied case hands the tool the defect and the reproduction, so it measures the "
-        f"pipeline end to end: **{proved} of {len(supplied)} proved**, each going from 255 failing "
-        f"tests on the pinned commit to 0 with the fix applied.",
+        f"pipeline end to end: **{proved} of {len(supplied)} proved**, each exiting 255 on the "
+        f"pinned commit and 0 with the fix applied.",
         "",
         f"A rediscovery case hands it only the commit and the files the fix touched, so it measures "
         f"whether the tool finds a defect nobody pointed at: **{found} of {len(rediscovery)} found**. "

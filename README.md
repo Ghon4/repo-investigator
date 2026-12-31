@@ -2,13 +2,13 @@
 
 Takes a defect, proves it on the real repository, and lands the pull request that fixes it under my name.
 
-**What it does today, and what backs that up.** Hand it a defect with a reproduction, and it proves the thing end to end on two trees: the reproduction fails on the pinned commit, the fix makes it pass, the suite goes from 255 failing tests to 0, and the result is packaged as a branch, a commit, a pull request body and a case page. Four real defects prove on every push in CI, and the numbers are in [bench/report.md](bench/report.md) rather than in a claim. The work itself landed as thirty-seven pull requests on this repository; the last twelve, #26 to #37, are the ones built one unit at a time, each green on `test` and `dart-suite` before it merged.
+**What it does today, and what backs that up.** Hand it a defect with a reproduction, and it proves the thing end to end on two trees: the reproduction exits 255 on the pinned commit and 0 on the tree with the fix, and the result is packaged as a branch, a commit, a pull request body and a case page. Four real defects prove on every push in CI, and the numbers are in [bench/report.md](bench/report.md) rather than in a claim. The work itself landed as thirty-eight pull requests on this repository; the last thirteen, #26 to #38, are the ones built one unit at a time, each green on `test` and `dart-suite` before it merged.
 
 One of them went outside my own repositories: [very_good_cli #1858](https://github.com/VeryGoodOpenSource/very_good_cli/pull/1858), "report pubspec.lock entries that cannot be parsed instead of skipping them", merged by a maintainer on 14 December. The same repository carries [issue #1904](https://github.com/VeryGoodOpenSource/very_good_cli/issues/1904), open, with [this reproduction](https://github.com/Ghon4/very_good_cli/actions/runs/52733864518) behind it: 66.67% reported against 50.00% expected, and the excluded file still in `coverage/lcov.info`.
 
 **What it cannot do yet.** Find a defect nobody pointed at. The bench has three cases that hand it only a commit and the files the fix touched, and it finds 0 of 3. The file holding each defect was read, with the modules that call it, and it still did not name the defect. So the tool is a proving machine, not a detector, and the difference is the whole distance between what it does and what I wanted it to do. That is stated in [bench/report.md](bench/report.md) too, not only here.
 
-The order everything else follows is in [docs/plan.md](docs/plan.md).
+The case study, with the numbers and the limit on one page, is [Repo investigator](https://ghon4.github.io/ai-projects/work/repo-investigator/). The order everything else follows is in [docs/plan.md](docs/plan.md).
 
 ## Running it
 
