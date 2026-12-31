@@ -7,6 +7,7 @@ from ..candidates import (
     check_bar,
     dedupe,
     find_contradictions,
+    find_disagreements,
     from_failing_test,
     hypothesis_page,
     triage_issues,
@@ -61,6 +62,11 @@ def run(ctx: Context) -> StageOutcome:
         ctx.model, static, repo_json, root
     )
     collected.extend(contradiction_candidates)
+
+    disagreement_candidates, notes["disagreements"] = find_disagreements(
+        ctx.model, static, repo_json, root
+    )
+    collected.extend(disagreement_candidates)
 
     collected = dedupe(collected)
     for candidate in collected:
