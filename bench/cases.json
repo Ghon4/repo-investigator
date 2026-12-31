@@ -45,6 +45,25 @@
         "lib/replay/runner.dart",
         "lib/replay/report.dart"
       ]
+    },
+    {
+      "id": "rediscover-interest",
+      "repo": "Ghon4/mal-ledger",
+      "sha": "1ca271b4c196",
+      "compare_sha": "eff6d2354b43",
+      "expect": [
+        "lib/replay/report.dart",
+        "lib/replay/runner.dart"
+      ]
+    },
+    {
+      "id": "rediscover-available",
+      "repo": "Ghon4/mal-ledger",
+      "sha": "8089980dbfe4",
+      "compare_sha": "0e1c67bcae40",
+      "expect": [
+        "lib/authorization.dart"
+      ]
     }
   ]
 }

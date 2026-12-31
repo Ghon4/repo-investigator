@@ -166,25 +166,45 @@ def test_no_issues_means_no_model_call():
     assert model.calls == 0
 
 
-def test_contradictions_are_read_from_the_readme(tmp_path: Path):
-    (tmp_path / "README.md").write_text("# pkg\n\nanswer() returns 42.\n", encoding="utf-8")
+def test_contradictions_are_read_one_promise_at_a_time(tmp_path: Path):
+    (tmp_path / "README.md").write_text(
+        "# pkg\n\nanswer() will always return 42, whatever the input is.\n", encoding="utf-8"
+    )
+    (tmp_path / "src" / "pkg").mkdir(parents=True)
+    (tmp_path / "src" / "pkg" / "core.py").write_text("def answer():\n    return 41\n", encoding="utf-8")
     payload = {
-        "candidates": [
-            {
-                "title": "answer returns 41 but the README promises 42",
-                "summary": "The README says answer() returns 42 and the code returns 41.",
-                "where": ["src/pkg/core.py"], "symbols": ["answer"], "correct": "answer() returns 42.",
-                "proof": "uv run python -c 'from pkg.core import answer; answer()'",
-                "failing_test": "tests/test_core.py::test_answer", "est_lines": 3, "est_files": 1,
-                "behaviour": "module-visible", "promise": "answer() returns 42.",
-            }
-        ]
+        "promise": "answer: returns 42",
+        "verdict": "breaks",
+        "why": "the code returns 41",
+        "candidate": {
+            "title": "answer returns 41 but the promise says 42",
+            "summary": "The code returns 41 where the documented result is 42.",
+            "where": ["src/pkg/core.py"], "symbols": ["answer"], "correct": "answer() returns 42.",
+            "proof": "uv run python -c 'from pkg.core import answer; answer()'",
+            "est_lines": 3, "est_files": 1, "behaviour": "module-visible",
+        },
     }
     model = FakeModel({"s2": payload})
     candidates, note = find_contradictions(model, STATIC, REPO, tmp_path)
+    assert note["promises_checked"] >= 1
+    assert note["breaks"] == 1
     assert note["found"] == 1
     assert candidates[0].source == "contradiction"
-    assert candidates[0].evidence["promise"] == "answer() returns 42."
+    assert candidates[0].evidence["promise"].startswith("answer() will always return 42")
+
+
+def test_a_promise_the_code_keeps_makes_no_candidate(tmp_path: Path):
+    (tmp_path / "README.md").write_text(
+        "# pkg\n\nanswer() will always return 42, whatever the input is.\n", encoding="utf-8"
+    )
+    (tmp_path / "src" / "pkg").mkdir(parents=True)
+    (tmp_path / "src" / "pkg" / "core.py").write_text("def answer():\n    return 42\n", encoding="utf-8")
+    model = FakeModel({"s2": {"promise": "answer: returns 42", "verdict": "keeps", "why": "it returns 42",
+                              "candidate": None}})
+    candidates, note = find_contradictions(model, STATIC, REPO, tmp_path)
+    assert candidates == []
+    assert note["keeps"] >= 1
+    assert note["found"] == 0
 
 
 def test_duplicates_are_dropped():
@@ -283,16 +303,16 @@ def test_a_failing_test_with_no_file_and_no_path_is_dropped():
 def test_the_contradiction_pass_is_given_code_and_not_only_names(tmp_path):
     from pathlib import Path
 
-    from repo_investigator.candidates import _source_excerpts
+    from repo_investigator.candidates import _excerpt_map
 
     root = Path(tmp_path)
     (root / "lib").mkdir()
     (root / "lib" / "ledger.dart").write_text("int available() => 0;\n" * 3, encoding="utf-8")
     static = {"modules": [{"name": "ledger", "path": "lib/ledger.dart", "lines": 3},
                           {"name": "x", "path": "test/x_test.dart", "lines": 99}]}
-    excerpts = _source_excerpts(root, static, "the ledger promises available", [])
-    assert "--- lib/ledger.dart ---" in excerpts
-    assert "int available() => 0;" in excerpts
+    excerpts = _excerpt_map(root, static, "the ledger promises available", [])
+    assert "lib/ledger.dart" in excerpts
+    assert "int available() => 0;" in excerpts["lib/ledger.dart"]
     assert "test/x_test.dart" not in excerpts
 
 
