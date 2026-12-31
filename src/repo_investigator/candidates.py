@@ -463,14 +463,17 @@ def find_contradictions(model, static: dict, repo_json: dict, root, *, limit: in
 
 
 def find_disagreements(model, static: dict, repo_json: dict, root, *, limit: int = 12) -> tuple[list[Candidate], dict]:
-    """Read the modules and look for two paths that should agree and do not.
+    """Look for two paths that should agree and do not.
 
     This is the source for a defect that no issue reports, no test catches and
     no document promises against: the code contradicting itself.
 
-    Four modules was too few: in a repository of thirty-odd modules the one
-    holding the defect sat just outside the cut. The record now names the files
-    that were read, so a miss can be told apart from a file never opened.
+    A module on its own is a weak question. "Does this file disagree with
+    itself" is answered no even when the file holds the defect, and the answer
+    the model gave back was usually a duplicated loop, which is look-alike code
+    and not a disagreement. Each module is therefore shown with its public entry
+    points and with the importing modules whose lines use them, so the question
+    is whether a caller and the code it calls agree about what should happen.
     """
     from pathlib import Path
 
@@ -479,19 +482,23 @@ def find_disagreements(model, static: dict, repo_json: dict, root, *, limit: int
                             modules=limit, lines=200, rank="symbols")
     if not excerpts:
         return [], {"status": "skipped", "reason": "no source to read"}
+    callers = _caller_excerpts(root, static, excerpts)
     candidates: list[Candidate] = []
     checked = 0
     usage = {"prompt_tokens": 0, "completion_tokens": 0}
     for path, body in excerpts.items():
-        symbols = [
+        entry_points = [
             f"- {symbol.get('qualname')} ({symbol.get('kind')}) at line {symbol.get('line')}"
             for symbol in static.get("symbols", [])
-            if symbol.get("path") == path
+            if symbol.get("path") == path and not str(symbol.get("qualname") or "").startswith("_")
         ]
         user = (
             f"Repository: {repo_json.get('repo')}\n\n"
             f"Module: {path}\n\n{body}\n\n"
-            f"Its symbols:\n" + ("\n".join(symbols) if symbols else "none indexed")
+            f"Its public entry points:\n"
+            + ("\n".join(entry_points) if entry_points else "none")
+            + "\n\nModules that import it, and the lines there that use those entry points:\n"
+            + (callers.get(path) or "none")
         )
         data, reply = model.complete_json("s2", DISAGREEMENT_SYSTEM, user, DISAGREEMENT_SCHEMA)
         checked += 1
@@ -507,9 +514,56 @@ def find_disagreements(model, static: dict, repo_json: dict, root, *, limit: int
         "status": "ran" if checked else "skipped",
         "modules_read": checked,
         "modules": list(excerpts),
+        "callers_shown": sum(1 for path in excerpts if callers.get(path)),
         "found": len(candidates),
         "usage": usage,
     }
+
+
+def _caller_excerpts(root, static: dict, excerpts: dict[str, str], *,
+                     per_module: int = 3, lines: int = 60) -> dict[str, str]:
+    """The lines in importing modules that use a module's public names.
+
+    The map holds module-to-module import edges, so an importing module is a
+    caller. Only the lines that name one of the module's public symbols are
+    shown, which keeps the question about behaviour rather than about imports.
+    """
+    from pathlib import Path
+
+    path_of = {module.get("module"): module.get("path") for module in static.get("modules") or []}
+    importers: dict[str, list[str]] = {}
+    for edge in static.get("edges") or []:
+        if not isinstance(edge, (list, tuple)) or len(edge) != 2:
+            continue
+        source, target = edge
+        importers.setdefault(target, []).append(source)
+    module_of = {module.get("path"): module.get("module") for module in static.get("modules") or []}
+    out: dict[str, str] = {}
+    for path in excerpts:
+        names = [
+            str(symbol.get("name"))
+            for symbol in static.get("symbols", [])
+            if symbol.get("path") == path
+            and symbol.get("name")
+            and not str(symbol.get("qualname") or "").startswith("_")
+        ]
+        if not names:
+            continue
+        chunks: list[str] = []
+        for source in importers.get(module_of.get(path), [])[:per_module]:
+            source_path = path_of.get(source)
+            if not source_path or source_path == path:
+                continue
+            try:
+                text = (Path(root) / source_path).read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            hits = [line for line in text.splitlines() if any(name in line for name in names)]
+            if hits:
+                chunks.append(f"{source_path}:\n" + "\n".join(hits[:lines]))
+        if chunks:
+            out[path] = "\n\n".join(chunks)
+    return out
 
 
 def _promises(static: dict, readme: str) -> list[dict]:
