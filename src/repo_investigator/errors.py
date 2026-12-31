@@ -23,7 +23,7 @@ class ModelError(InvestigatorError):
 
 
 class QuotaError(ModelError):
-    """A provider refused on quota. The run stops instead of retrying."""
+    """A provider refused on quota after the wait it asked for. The run stops."""
 
 
 class BudgetExceeded(InvestigatorError):

@@ -101,3 +101,87 @@ def test_an_error_body_that_is_a_list_does_not_hide_the_reason():
         "https://example.invalid", 503, "Service Unavailable", {}, BytesIO(b'[{"error": {"message": "try later"}}]')
     )
     assert "try later" in _detail(error)
+
+
+class _StubResponse:
+    def __init__(self, payload: dict) -> None:
+        self._payload = payload
+
+    def read(self) -> bytes:
+        return json.dumps(self._payload).encode("utf-8")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc) -> bool:
+        return False
+
+
+def _rate_limit(detail: str, headers: dict | None = None):
+    import io
+    import urllib.error
+
+    body = json.dumps({"error": {"code": 429, "message": detail}}).encode("utf-8")
+    return urllib.error.HTTPError("https://example.test/chat", 429, "Too Many Requests",
+                                  headers or {}, io.BytesIO(body))
+
+
+def _answer(answers: list):
+    """Hand back the next answer, raising it when it is an error like urlopen would."""
+
+    def urlopen(*args, **kwargs):
+        item = answers.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    return urlopen
+
+
+def _ok():
+    return _StubResponse({"model": "model", "choices": [{"message": {"content": '{"ok": true}'}}],
+                          "usage": {"prompt_tokens": 3, "completion_tokens": 1}})
+
+
+def test_a_rate_limited_call_waits_the_time_the_provider_asked_for(monkeypatch):
+    from repo_investigator.model import openai_compat
+
+    answers = [_rate_limit("Quota exceeded ... Please retry in 7.5s."), _ok()]
+    monkeypatch.setattr(openai_compat.urllib.request, "urlopen", _answer(answers))
+    waits: list[float] = []
+    provider = openai_compat.OpenAICompatProvider("gemini", "https://example.test", "key",
+                                                  "model", sleep=waits.append)
+
+    reply = provider.complete([Message("user", "hi")], temperature=0, json_mode=True)
+
+    assert reply.text == '{"ok": true}'
+    assert waits == [7.5]
+
+
+def test_the_retry_after_header_wins_over_the_message(monkeypatch):
+    from repo_investigator.model import openai_compat
+
+    answers = [_rate_limit("Please retry in 60s.", {"Retry-After": "3"}), _ok()]
+    monkeypatch.setattr(openai_compat.urllib.request, "urlopen", _answer(answers))
+    waits: list[float] = []
+    provider = openai_compat.OpenAICompatProvider("gemini", "https://example.test", "key",
+                                                  "model", sleep=waits.append)
+
+    provider.complete([Message("user", "hi")], temperature=0, json_mode=False)
+
+    assert waits == [3.0]
+
+
+def test_a_rate_limit_that_does_not_clear_stops_with_quota(monkeypatch):
+    from repo_investigator.model import openai_compat
+
+    answers = [_rate_limit("quota exceeded, please retry in 1s.") for _ in range(3)]
+    monkeypatch.setattr(openai_compat.urllib.request, "urlopen", _answer(answers))
+    waits: list[float] = []
+    provider = openai_compat.OpenAICompatProvider("gemini", "https://example.test", "key",
+                                                  "model", sleep=waits.append, quota_retries=2)
+
+    with pytest.raises(QuotaError):
+        provider.complete([Message("user", "hi")], temperature=0, json_mode=False)
+
+    assert waits == [1.0, 1.0]
