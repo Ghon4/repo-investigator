@@ -1,14 +1,14 @@
 # repo-investigator
 
-An agent that reads a GitHub repository, works out how it is put together, picks one defect it can prove is real, writes the test that fails because of it, fixes it, runs the suite, and packages the pull request that goes up under my name.
+Takes a defect, proves it on the real repository, and lands the pull request that fixes it under my name.
 
-**Status: the loop runs end to end on real defects, and has opened a pull request by itself.** From one command it maps a repository, picks a defect, proves it on two trees, writes the test that fails because of it, fixes it, compares the suite, packages the result as a branch, a commit, a pull request body and a case file page, and, on my own repositories, opens the pull request. CI runs the whole loop on four real defects on every push, with every number asserted, and 165 tests cover the tool itself.
+**What it does today, and what backs that up.** Hand it a defect with a reproduction, and it proves the thing end to end on two trees: the reproduction fails on the pinned commit, the fix makes it pass, the suite goes from 255 failing tests to 0, and the result is packaged as a branch, a commit, a pull request body and a case page. Four real defects prove on every push in CI, and the numbers are in [bench/report.md](bench/report.md) rather than in a claim. The work itself landed as thirty-seven pull requests on this repository; the last twelve, #26 to #37, are the ones built one unit at a time, each green on `test` and `dart-suite` before it merged.
 
-The publish path has run live once: [mal-ledger #4](https://github.com/Ghon4/mal-ledger/pull/4), opened by the tool itself from [this run](https://github.com/Ghon4/mal-ledger/actions/runs/51819937010), approved by me, and merged. document-chat-rag is out as a target by my decision on 30 December, so the third defect proved there stays a case file and no pull request.
+One of them went outside my own repositories: [very_good_cli #1858](https://github.com/VeryGoodOpenSource/very_good_cli/pull/1858), "report pubspec.lock entries that cannot be parsed instead of skipping them", merged by a maintainer on 14 December. The same repository carries [issue #1904](https://github.com/VeryGoodOpenSource/very_good_cli/issues/1904), open, with [this reproduction](https://github.com/Ghon4/very_good_cli/actions/runs/52733864518) behind it: 66.67% reported against 50.00% expected, and the excluded file still in `coverage/lcov.info`.
+
+**What it cannot do yet.** Find a defect nobody pointed at. The bench has three cases that hand it only a commit and the files the fix touched, and it finds 0 of 3. The file holding each defect was read, with the modules that call it, and it still did not name the defect. So the tool is a proving machine, not a detector, and the difference is the whole distance between what it does and what I wanted it to do. That is stated in [bench/report.md](bench/report.md) too, not only here.
 
 The order everything else follows is in [docs/plan.md](docs/plan.md).
-
-Why it exists: it is the loop I already run by hand on other people's repos, turned into a tool I actually use. It is done when at least three of its pull requests are merged in repos I do not own.
 
 ## Running it
 
@@ -70,7 +70,7 @@ The four runs CI proves on every push, each with its own fixtures:
 
 The case files are in [case/](case/), one folder per run, with an index and a metrics file the learn stage keeps. They are public because the artifacts are the argument: a page per run with the reproduction, the red output, the diff and the pull request. The metrics file counts the runs whose case files are here (three, none published from here); the scoreboard below is counted from the pull requests themselves. A false-positive ledger is defined in the learner and nothing writes it yet.
 
-What is not built: the eval bench, and unattended mode on someone else's repository, which is what M3 and M4 are for.
+The eval bench is built: four supplied cases it proves, three rediscovery cases it misses, in [bench/](bench/). What is not built: unattended mode on someone else's repository, which is what M3 and M4 are for.
 
 Milestones: M1 proved. M2 proved, at two merged defects ([#2](https://github.com/Ghon4/mal-ledger/pull/2) and [#4](https://github.com/Ghon4/mal-ledger/pull/4)); the third, the import-cost defect on document-chat-rag, was dropped by my decision on 30 December and that repository is out as a target entirely. M3 in progress, on VeryGoodOpenSource/very_good_cli: it is the only upstream on the allowlist under the size cap the tool enforces, so the other two are excluded until that changes. M4 not started.
 

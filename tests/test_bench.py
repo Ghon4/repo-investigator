@@ -108,3 +108,18 @@ def test_a_case_that_supplies_half_a_reproduction_is_refused(tmp_path: Path):
     with pytest.raises(ValueError) as caught:
         bench.load_cases(path)
     assert "not all" in str(caught.value)
+
+
+def test_a_partial_run_does_not_replace_the_record(tmp_path):
+    from repo_investigator import bench
+
+    report = bench.summarise([{"id": "rediscover-auths", "verdict": "missed", "hit": False,
+                               "expect": ["lib/a.dart"]}])
+    json_path = tmp_path / "report.json"
+    page_path = tmp_path / "report.md"
+
+    written = bench.write_report(report, json_path=json_path, page_path=page_path, complete=False)
+
+    assert written["json"] is None
+    assert not json_path.exists()
+    assert not page_path.exists()

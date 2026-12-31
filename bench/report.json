@@ -1,9 +1,49 @@
 {
-  "cases": 1,
-  "missed": 1,
-  "rate": 0.0,
-  "rediscovered": 0,
+  "cases": 7,
+  "missed": 3,
+  "rate": 0.571,
+  "rediscovered": 4,
   "rows": [
+    {
+      "comparison_exit": 0,
+      "exit": 0,
+      "id": "mal-ledger-auths",
+      "pinned_exit": 255,
+      "reason": null,
+      "repo": "Ghon4/mal-ledger",
+      "sha": "55f85ddea981",
+      "verdict": "proven"
+    },
+    {
+      "comparison_exit": 0,
+      "exit": 0,
+      "id": "mal-ledger-interest",
+      "pinned_exit": 255,
+      "reason": null,
+      "repo": "Ghon4/mal-ledger",
+      "sha": "1ca271b4c196",
+      "verdict": "proven"
+    },
+    {
+      "comparison_exit": 0,
+      "exit": 0,
+      "id": "mal-ledger-available",
+      "pinned_exit": 255,
+      "reason": null,
+      "repo": "Ghon4/mal-ledger",
+      "sha": "8089980dbfe4",
+      "verdict": "proven"
+    },
+    {
+      "comparison_exit": 0,
+      "exit": 0,
+      "id": "document-chat-rag-import",
+      "pinned_exit": 255,
+      "reason": null,
+      "repo": "Ghon4/document-chat-rag",
+      "sha": "13d164148683",
+      "verdict": "proven"
+    },
     {
       "comparison_exit": null,
       "exit": 1,
@@ -15,10 +55,41 @@
       "hit": false,
       "id": "rediscover-auths",
       "pinned_exit": null,
-      "reason": null,
+      "reason": "nothing worth a PR here: no candidate cleared the bar",
       "repo": "Ghon4/mal-ledger",
       "sha": "55f85ddea981",
-      "verdict": "pending"
+      "verdict": "missed"
+    },
+    {
+      "comparison_exit": null,
+      "exit": 1,
+      "expect": [
+        "lib/replay/report.dart",
+        "lib/replay/runner.dart"
+      ],
+      "files": [],
+      "hit": false,
+      "id": "rediscover-interest",
+      "pinned_exit": null,
+      "reason": "nothing worth a PR here: no candidate cleared the bar",
+      "repo": "Ghon4/mal-ledger",
+      "sha": "1ca271b4c196",
+      "verdict": "missed"
+    },
+    {
+      "comparison_exit": null,
+      "exit": 1,
+      "expect": [
+        "lib/authorization.dart"
+      ],
+      "files": [],
+      "hit": false,
+      "id": "rediscover-available",
+      "pinned_exit": null,
+      "reason": "nothing worth a PR here: no candidate cleared the bar",
+      "repo": "Ghon4/mal-ledger",
+      "sha": "8089980dbfe4",
+      "verdict": "missed"
     }
   ]
 }
