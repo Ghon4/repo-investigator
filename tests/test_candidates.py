@@ -373,6 +373,7 @@ def test_a_module_that_contradicts_itself_becomes_a_candidate(tmp_path: Path):
     model = FakeModel({"s2": payload})
     candidates, note = find_disagreements(model, STATIC, REPO, tmp_path)
     assert note["modules_read"] >= 1
+    assert note["modules"] == ["src/pkg/core.py"]
     assert note["found"] == 1
     assert candidates[0].source == "disagreement"
     assert candidates[0].id == "disagreement-1"

@@ -462,11 +462,15 @@ def find_contradictions(model, static: dict, repo_json: dict, root, *, limit: in
     }
 
 
-def find_disagreements(model, static: dict, repo_json: dict, root, *, limit: int = 4) -> tuple[list[Candidate], dict]:
+def find_disagreements(model, static: dict, repo_json: dict, root, *, limit: int = 12) -> tuple[list[Candidate], dict]:
     """Read the modules and look for two paths that should agree and do not.
 
     This is the source for a defect that no issue reports, no test catches and
     no document promises against: the code contradicting itself.
+
+    Four modules was too few: in a repository of thirty-odd modules the one
+    holding the defect sat just outside the cut. The record now names the files
+    that were read, so a miss can be told apart from a file never opened.
     """
     from pathlib import Path
 
@@ -502,6 +506,7 @@ def find_disagreements(model, static: dict, repo_json: dict, root, *, limit: int
     return candidates, {
         "status": "ran" if checked else "skipped",
         "modules_read": checked,
+        "modules": list(excerpts),
         "found": len(candidates),
         "usage": usage,
     }
