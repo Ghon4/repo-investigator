@@ -40,7 +40,7 @@ ISSUE_SCHEMA = {
                     "symbols": {"type": "array", "items": {"type": "string"}},
                     "correct": {"type": "string", "minLength": 20},
                     "proof": {"type": "string", "minLength": 20},
-                    "failing_test": {"type": "string", "minLength": 5},
+                    "failing_test": {"type": "string"},
                     "est_lines": {"type": "integer", "minimum": 1, "maximum": 500},
                     "est_files": {"type": "integer", "minimum": 1, "maximum": 20},
                     "behaviour": {"type": "string", "enum": ["user-visible", "module-visible", "internal", "style"]},
@@ -52,9 +52,22 @@ ISSUE_SCHEMA = {
 
 CONTRADICTION_SCHEMA = {
     "type": "object",
-    "required": ["candidates", "promises_checked"],
+    "required": ["candidates", "promises_checked", "verdicts"],
     "properties": {
         "promises_checked": {"type": "integer", "minimum": 0, "maximum": 200},
+        "verdicts": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["promise", "verdict", "why"],
+                "properties": {
+                    "promise": {"type": "string", "minLength": 10},
+                    "verdict": {"type": "string", "enum": ["keeps", "breaks", "unclear"]},
+                    "why": {"type": "string", "minLength": 5},
+                },
+            },
+        },
         "candidates": {
             "type": "array",
             "maxItems": 4,
@@ -62,7 +75,7 @@ CONTRADICTION_SCHEMA = {
                 "type": "object",
                 "required": [
                     "title", "summary", "where", "symbols", "correct", "proof",
-                    "failing_test", "est_lines", "est_files", "behaviour", "promise",
+                    "est_lines", "est_files", "behaviour", "promise",
                 ],
                 "properties": {
                     "title": {"type": "string"},
@@ -71,7 +84,7 @@ CONTRADICTION_SCHEMA = {
                     "symbols": {"type": "array", "items": {"type": "string"}},
                     "correct": {"type": "string", "minLength": 20},
                     "proof": {"type": "string", "minLength": 20},
-                    "failing_test": {"type": "string", "minLength": 5},
+                    "failing_test": {"type": "string"},
                     "est_lines": {"type": "integer", "minimum": 1, "maximum": 500},
                     "est_files": {"type": "integer", "minimum": 1, "maximum": 20},
                     "behaviour": {"type": "string", "enum": ["user-visible", "module-visible", "internal", "style"]},
@@ -92,13 +105,54 @@ ISSUE_SYSTEM = (
 )
 
 CONTRADICTION_SYSTEM = (
-    "You are comparing what a repository promises with what its code does. The promises are in the "
-    "README and in docstrings; the code is summarised by the module and symbol index. Report only "
-    "places where a promise and the code disagree in a way a caller can see: a documented behaviour "
-    "that the code does not implement, a documented default that differs, a docstring that describes "
-    "a different result. Not style, not missing features, not unclear wording. Use only paths and "
-    "symbols from the material, and quote the promise. Also say how many promises you actually compared. "
-    "If there is no real contradiction, return an empty list."
+    "You are checking what a repository promises against what its code does. The promises are in the "
+    "README and in docstrings; the code behind them is given as source. Work through the promises one "
+    "at a time: for each one, find the code that is supposed to keep it and read what that code "
+    "actually does. Report a promise only when the code plainly does something else: a documented "
+    "behaviour the code does not implement, a documented default that differs, a docstring that "
+    "describes a different result. Not style, not missing features, not unclear wording. Use only "
+    "paths and symbols from the material and quote the promise in the candidate. "
+    "promises_checked is the number of promises you worked through, and it must count every promise "
+    "you read the code for. Return an empty list only after working through the promises: an empty "
+    "list says the code keeps every promise you checked. In verdicts, give one entry per promise you "
+    "worked through, saying keeps, breaks or unclear and one line of why, quoting the promise. A "
+    "promise you did not read the code for is not a promise you checked."
+)
+
+
+PROMISE_SCHEMA = {
+    "type": "object",
+    "required": ["promise", "verdict", "why"],
+    "properties": {
+        "promise": {"type": "string", "minLength": 5},
+        "verdict": {"type": "string", "enum": ["keeps", "breaks", "unclear"]},
+        "why": {"type": "string", "minLength": 5},
+        "candidate": {
+            "type": ["object", "null"],
+            "required": ["title", "summary", "where", "symbols", "correct", "proof",
+                         "est_lines", "est_files", "behaviour"],
+            "properties": {
+                "title": {"type": "string"},
+                "summary": {"type": "string", "minLength": 30},
+                "where": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+                "symbols": {"type": "array", "items": {"type": "string"}},
+                "correct": {"type": "string", "minLength": 20},
+                "proof": {"type": "string", "minLength": 20},
+                "est_lines": {"type": "integer", "minimum": 1, "maximum": 500},
+                "est_files": {"type": "integer", "minimum": 1, "maximum": 20},
+                "behaviour": {"type": "string", "enum": ["user-visible", "module-visible", "internal", "style"]},
+            },
+        },
+    },
+}
+
+PROMISE_SYSTEM = (
+    "You are checking one promise a repository makes against the code that is supposed to keep it. "
+    "Read the code and decide: does it do what the promise says? Answer keeps when it does, breaks "
+    "when it plainly does something else, unclear when the code shown cannot settle it. If it breaks, "
+    "fill candidate: the wrong behaviour, the files and symbols to change, the correct behaviour, how "
+    "to reproduce it in under a minute, and the size of the smallest fix. Use only paths and symbols "
+    "from the material."
 )
 
 
@@ -139,7 +193,7 @@ def from_issue(data: dict, index: int) -> Candidate:
         symbols=list(data.get("symbols") or []),
         correct=data["correct"],
         proof=data["proof"],
-        failing_test=data["failing_test"],
+        failing_test=data.get("failing_test") or "",
         est_lines=int(data["est_lines"]),
         est_files=int(data["est_files"]),
         behaviour=data["behaviour"],
@@ -157,7 +211,7 @@ def from_contradiction(data: dict, index: int) -> Candidate:
         symbols=list(data.get("symbols") or []),
         correct=data["correct"],
         proof=data["proof"],
-        failing_test=data["failing_test"],
+        failing_test=data.get("failing_test") or "",
         est_lines=int(data["est_lines"]),
         est_files=int(data["est_files"]),
         behaviour=data["behaviour"],
@@ -318,81 +372,135 @@ def triage_issues(model, issues: list[dict], static: dict, repo_json: dict) -> t
                         "usage": reply.usage.to_dict()}
 
 
-def find_contradictions(model, static: dict, repo_json: dict, root) -> tuple[list[Candidate], dict]:
+def find_contradictions(model, static: dict, repo_json: dict, root, *, limit: int = 12) -> tuple[list[Candidate], dict]:
+    """Check promises one at a time, against the code that should keep them.
+
+    One call for every promise let a small model answer "nothing" without
+    reading anything, so each promise is its own question with its own code.
+    """
     readme = _read_head(root, ("README.md", "README.rst", "README.txt"), 120)
     if not readme:
         return [], {"status": "skipped", "reason": "no README to compare against"}
-    docstrings = static.get("docstrings") or []
-    excerpts = _source_excerpts(root, static, readme, docstrings)
-    user = (
-        f"Repository: {repo_json.get('repo')}\n\n"
-        "Docstrings first: these are the concrete promises, each one attached to the code that makes it.\n"
-        f"{json.dumps(docstrings[:40], indent=1)}\n\n"
-        f"README (head):\n{readme}\n\n"
-        f"The code behind the promises, as it is written:\n{excerpts}\n\n"
-        f"Module index:\n{_module_index(static)}\n\n"
-        f"Symbol index (a sample):\n{_symbol_index(static)}"
-    )
-    data, reply = model.complete_json("s2", CONTRADICTION_SYSTEM, user, CONTRADICTION_SCHEMA)
-    candidates = [
-        from_contradiction(item, index + 1) for index, item in enumerate(data.get("candidates") or [])
-    ]
-    checked = int(data.get("promises_checked") or 0)
-    status = "ran" if candidates or checked else "ran_empty"
+    promises = _promises(static, readme)[:limit]
+    if not promises:
+        return [], {"status": "ran_empty", "reason": "no concrete promise was found to check",
+                    "promises_checked": 0, "found": 0}
+    excerpts = _excerpt_map(root, static, readme, static.get("docstrings") or [])
+    candidates: list[Candidate] = []
+    checked = 0
+    verdicts = {"keeps": 0, "breaks": 0, "unclear": 0}
+    usage = {"prompt_tokens": 0, "completion_tokens": 0}
+    for promise in promises:
+        code = _code_for(promise, static, excerpts)
+        if not code:
+            continue
+        user = (
+            f"Repository: {repo_json.get('repo')}\n\n"
+            f"The promise, from {promise['where']}:\n{promise['text']}\n\n"
+            f"The code that should keep it:\n{code}\n\n"
+            f"Module index:\n{_module_index(static)}\n\n"
+            f"Symbol index (a sample):\n{_symbol_index(static)}"
+        )
+        data, reply = model.complete_json("s2", PROMISE_SYSTEM, user, PROMISE_SCHEMA)
+        checked += 1
+        for key in usage:
+            usage[key] += int((reply.usage.to_dict() or {}).get(key) or 0)
+        verdict = data.get("verdict") or "unclear"
+        verdicts[verdict] = verdicts.get(verdict, 0) + 1
+        found = data.get("candidate")
+        if verdict == "breaks" and isinstance(found, dict) and found.get("where"):
+            candidates.append(from_contradiction({**found, "promise": promise["text"]}, len(candidates) + 1))
+    status = "ran" if checked else "ran_empty"
     return candidates, {
         "status": status,
-        "reason": None if status == "ran" else "the model reported comparing no promises",
+        "reason": None if checked else "no promise could be matched to code",
         "promises_checked": checked,
+        "keeps": verdicts.get("keeps", 0),
+        "breaks": verdicts.get("breaks", 0),
+        "unclear": verdicts.get("unclear", 0),
         "found": len(candidates),
-        "usage": reply.usage.to_dict(),
+        "usage": usage,
     }
 
 
-def _source_excerpts(root, static: dict, readme: str, docstrings: list, *, modules: int = 6,
-                     lines: int = 40) -> str:
-    """The source of the modules the promises talk about, not only their names.
+def _promises(static: dict, readme: str) -> list[dict]:
+    """The concrete promises a reader would hold the code to, most checkable first.
 
-    A promise can only be checked against code, so the modules named in the
-    README or in a docstring are read out, and if nothing is named the largest
-    non-test modules are, which is where behaviour lives.
+    A promise that names a symbol in the index can be checked against the code
+    that defines it, so those come before the ones that only describe a feature.
     """
+    found: list[dict] = []
+    for doc in static.get("docstrings") or []:
+        text = str(doc.get("text") or "")
+        if len(text) >= 25:
+            found.append({"text": text, "where": doc.get("path") or "a docstring"})
+    for line in readme.splitlines():
+        stripped = line.strip().lstrip("-*").strip()
+        if len(stripped) < 30:
+            continue
+        lowered = stripped.lower()
+        if any(word in lowered for word in (" will ", " always ", " never ", " returns ", " every ", " by default")):
+            found.append({"text": stripped, "where": "the README"})
+    names = {symbol.get("name") for symbol in static.get("symbols", []) if symbol.get("name")}
+    found.sort(key=lambda promise: 0 if any(name and name in promise["text"] for name in names) else 1)
+    return found
+
+
+def _excerpt_map(root, static: dict, readme: str, docstrings: list, *, modules: int = 6,
+                  lines: int = 60) -> dict[str, str]:
+    """Source of the modules worth reading, keyed by path."""
     from pathlib import Path
 
-    candidates: list[str] = []
     mentioned = f"{readme}\n" + "\n".join(str(doc) for doc in docstrings[:40])
+    chosen: list[str] = []
     for module in static.get("modules", []):
         path = module.get("path") or ""
         name = module.get("name") or ""
         if not path or not path.endswith((".dart", ".py")) or "test" in Path(path).parts:
             continue
         if name and name in mentioned:
-            candidates.append(path)
-    if len(candidates) < modules:
+            chosen.append(path)
+    if len(chosen) < modules:
         ranked = sorted(
-            (
-                module
-                for module in static.get("modules", [])
-                if (module.get("path") or "").endswith((".dart", ".py"))
-                and "test" not in Path(module.get("path") or "").parts
-            ),
+            (module for module in static.get("modules", [])
+             if (module.get("path") or "").endswith((".dart", ".py"))
+             and "test" not in Path(module.get("path") or "").parts),
             key=lambda module: module.get("lines") or 0,
             reverse=True,
         )
         for module in ranked:
             path = module.get("path") or ""
-            if path and path not in candidates:
-                candidates.append(path)
-            if len(candidates) >= modules:
+            if path and path not in chosen:
+                chosen.append(path)
+            if len(chosen) >= modules:
                 break
-    chunks = []
-    for path in candidates[:modules]:
+    excerpts: dict[str, str] = {}
+    for path in chosen[:modules]:
         try:
             text = (Path(root) / path).read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        head = "\n".join(text.splitlines()[:lines])
-        chunks.append(f"--- {path} ---\n{head}")
-    return "\n\n".join(chunks) or "none read"
+        excerpts[path] = "\n".join(text.splitlines()[:lines])
+    return excerpts
+
+
+def _code_for(promise: dict, static: dict, excerpts: dict[str, str]) -> str:
+    """The excerpt most likely to hold the code behind this promise."""
+    text = f"{promise.get('text')} {promise.get('where')}"
+    best = None
+    for path, body in excerpts.items():
+        stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        if stem and stem in text:
+            return f"--- {path} ---\n{body}"
+        for symbol in static.get("symbols", []):
+            if symbol.get("path") == path and symbol.get("name") and symbol["name"] in text:
+                best = path
+    if best:
+        return f"--- {best} ---\n{excerpts[best]}"
+    if excerpts:
+        first = next(iter(excerpts))
+        return f"--- {first} ---\n{excerpts[first]}"
+    return ""
 
 
 def _module_index(static: dict) -> str:
