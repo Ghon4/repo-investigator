@@ -389,3 +389,48 @@ def test_a_module_that_keeps_its_rules_makes_no_candidate(tmp_path: Path):
     candidates, note = find_disagreements(model, STATIC, REPO, tmp_path)
     assert candidates == []
     assert note["found"] == 0
+
+
+def test_a_module_is_shown_with_the_callers_that_use_it(tmp_path: Path):
+    from repo_investigator.candidates import _caller_excerpts
+
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "ledger.dart").write_text("int available() => 0;\n", encoding="utf-8")
+    (tmp_path / "lib" / "auth.dart").write_text(
+        "import 'ledger.dart';\n\nfinal a = available();\nfinal b = unrelated();\n", encoding="utf-8"
+    )
+    static = {
+        "modules": [{"module": "ledger", "path": "lib/ledger.dart"},
+                    {"module": "auth", "path": "lib/auth.dart"}],
+        "edges": [["auth", "ledger"]],
+        "symbols": [
+            {"name": "available", "qualname": "available", "kind": "function",
+             "path": "lib/ledger.dart", "line": 1},
+            {"name": "hidden", "qualname": "_hidden", "kind": "function",
+             "path": "lib/ledger.dart", "line": 2},
+        ],
+    }
+
+    callers = _caller_excerpts(tmp_path, static, {"lib/ledger.dart": "the module body"})
+
+    shown = callers["lib/ledger.dart"]
+    assert "lib/auth.dart:" in shown
+    assert "available()" in shown
+    assert "unrelated()" not in shown
+
+
+def test_a_private_name_does_not_make_a_caller_excerpt(tmp_path: Path):
+    from repo_investigator.candidates import _caller_excerpts
+
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "ledger.dart").write_text("int _hidden() => 0;\n", encoding="utf-8")
+    (tmp_path / "lib" / "auth.dart").write_text("final a = _hidden();\n", encoding="utf-8")
+    static = {
+        "modules": [{"module": "ledger", "path": "lib/ledger.dart"},
+                    {"module": "auth", "path": "lib/auth.dart"}],
+        "edges": [["auth", "ledger"]],
+        "symbols": [{"name": "_hidden", "qualname": "_hidden", "kind": "function",
+                     "path": "lib/ledger.dart", "line": 1}],
+    }
+
+    assert _caller_excerpts(tmp_path, static, {"lib/ledger.dart": "body"}) == {}
