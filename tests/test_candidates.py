@@ -400,8 +400,8 @@ def test_a_module_is_shown_with_the_callers_that_use_it(tmp_path: Path):
         "import 'ledger.dart';\n\nfinal a = available();\nfinal b = unrelated();\n", encoding="utf-8"
     )
     static = {
-        "modules": [{"module": "ledger", "path": "lib/ledger.dart"},
-                    {"module": "auth", "path": "lib/auth.dart"}],
+        "modules": [{"name": "ledger", "path": "lib/ledger.dart"},
+                    {"name": "auth", "path": "lib/auth.dart"}],
         "edges": [["auth", "ledger"]],
         "symbols": [
             {"name": "available", "qualname": "available", "kind": "function",
@@ -426,8 +426,8 @@ def test_a_private_name_does_not_make_a_caller_excerpt(tmp_path: Path):
     (tmp_path / "lib" / "ledger.dart").write_text("int _hidden() => 0;\n", encoding="utf-8")
     (tmp_path / "lib" / "auth.dart").write_text("final a = _hidden();\n", encoding="utf-8")
     static = {
-        "modules": [{"module": "ledger", "path": "lib/ledger.dart"},
-                    {"module": "auth", "path": "lib/auth.dart"}],
+        "modules": [{"name": "ledger", "path": "lib/ledger.dart"},
+                    {"name": "auth", "path": "lib/auth.dart"}],
         "edges": [["auth", "ledger"]],
         "symbols": [{"name": "_hidden", "qualname": "_hidden", "kind": "function",
                      "path": "lib/ledger.dart", "line": 1}],

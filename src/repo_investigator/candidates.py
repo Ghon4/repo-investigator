@@ -530,14 +530,14 @@ def _caller_excerpts(root, static: dict, excerpts: dict[str, str], *,
     """
     from pathlib import Path
 
-    path_of = {module.get("module"): module.get("path") for module in static.get("modules") or []}
+    path_of = {module.get("name"): module.get("path") for module in static.get("modules") or []}
     importers: dict[str, list[str]] = {}
     for edge in static.get("edges") or []:
         if not isinstance(edge, (list, tuple)) or len(edge) != 2:
             continue
         source, target = edge
         importers.setdefault(target, []).append(source)
-    module_of = {module.get("path"): module.get("module") for module in static.get("modules") or []}
+    module_of = {module.get("path"): module.get("name") for module in static.get("modules") or []}
     out: dict[str, str] = {}
     for path in excerpts:
         names = [
